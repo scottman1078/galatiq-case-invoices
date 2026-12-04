@@ -46,7 +46,7 @@ class Recorder:
         ev = TraceEvent(stage=stage, message=message, ms=int((now - self._t) * 1000), data=data)
         self._t = now
         self.events.append(ev)
-        LOG_PATH.parent.mkdir(exist_ok=True)
+        LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         with LOG_PATH.open("a") as f:
             f.write(json.dumps({"ts": db.now(), "run_id": self.run_id, **ev.model_dump()}, default=str) + "\n")
         if self.echo:
