@@ -20,6 +20,7 @@ from acme_ap.config import DB_PATH, ROOT
 from acme_ap.graph import process, resolve_review
 from acme_ap.llm import available_models, get_llm
 from acme_ap.loaders import SUPPORTED
+from evals.run import SUITES
 
 COLORS = {"paid": "\033[32m", "rejected": "\033[31m", "needs_review": "\033[33m", "failed": "\033[35m"}
 SEV = {"block": "\033[31m●\033[0m", "review": "\033[33m●\033[0m", "info": "\033[90m●\033[0m"}
@@ -50,7 +51,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--invoice_path")
     ap.add_argument("--all", action="store_true", help="process every invoice in the suite's folder")
-    ap.add_argument("--suite", choices=["samples", "adversarial"], default="samples",
+    ap.add_argument("--suite", choices=list(SUITES), default="samples",
                     help="with --all: the provided samples (data/invoices) or the added attacks (data/adversarial)")
     ap.add_argument("--model", choices=["grok", "claude", "offline"], default=None)
     ap.add_argument("--reset", action="store_true", help="clear payments and runs, reseed inventory and vendors")
@@ -75,7 +76,7 @@ def main() -> int:
         summary(resolve_review(args.resolve, args.action, args.note, conn))
         return 0
 
-    folder = ROOT / ("data/invoices" if args.suite == "samples" else "data/adversarial")
+    folder = ROOT / SUITES[args.suite][1]
     paths = (sorted(str(p) for p in folder.iterdir() if p.suffix in SUPPORTED)
              if args.all else [args.invoice_path] if args.invoice_path else [])
     if not paths:
