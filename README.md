@@ -37,7 +37,7 @@ Measured on the 20 sample files. Acme's numbers come from the brief; the prototy
 
 | | Today (brief) | Prototype |
 |---|---|---|
-| Time per invoice | 5 days | about 16 seconds with Claude; about 10 ms offline |
+| Time to process one invoice | 5 days of manual handling | about 16 seconds with Claude; about 10 ms offline |
 | Errors | 30% error rate, found late or not at all | 15 of 20 files had at least one problem, every one flagged before money moved |
 | Who touches it | Staff extract, check and chase approvals on every invoice | 15 of 20 decided with no person (14 with Claude, which also held INV-1004); the rest go to a person with the evidence laid out |
 | Wrong payments | Not measured | 0 unsafe payments and 0 overpayments across every eval run |
