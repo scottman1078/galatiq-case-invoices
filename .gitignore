@@ -1,0 +1,9 @@
+inventory.db
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.local
+.pytest_cache/
+uploads/
+evals/results/

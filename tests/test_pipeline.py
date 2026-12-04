@@ -1,0 +1,199 @@
+"""Offline tests: deterministic, no API keys, run in under a few seconds.
+
+Model behaviour is tested with a scripted fake LLM, so the self-correction loop, the critique loop, the
+guardrails and the outage fallback are all exercised without network calls.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from acme_ap import db
+from acme_ap.agents import approval, ingestion
+from acme_ap.agents.payment import pay
+from acme_ap.config import ROOT
+from acme_ap.graph import process, resolve_review
+from acme_ap.llm import Usage
+from acme_ap.loaders import load
+from acme_ap.schemas import Critique, Decision, Invoice, Issue, LineItem, Severity, Status
+from acme_ap.textparse import parse_text
+
+INVOICES = ROOT / "data/invoices"
+EXPECTED = {k: v for k, v in json.loads((ROOT / "evals/expected.json").read_text()).items() if not k.startswith("_")}
+
+
+@pytest.fixture
+def conn(tmp_path: Path):
+    path = tmp_path / "test.db"
+    db.seed(path)
+    return db.connect(path)
+
+
+def noop(*_args, **_kw):
+    pass
+
+
+class FakeLLM:
+    """Returns scripted answers in order. `structured` and `tool_loop` share one script."""
+
+    name = "fake"
+
+    def __init__(self, *answers):
+        self.answers, self.usage, self.prompts = list(answers), Usage(), []
+
+    def _next(self, user):
+        self.usage.calls += 1
+        self.prompts.append(user)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def structured(self, system, user, schema):
+        return self._next(user)
+
+    def tool_loop(self, system, user, tools, schema, max_turns=8):
+        return self._next(user)
+
+
+# ---------- end to end, every sample file ----------
+
+def test_every_sample_invoice_gets_the_expected_outcome(conn):
+    for name, exp in EXPECTED.items():  # filename order: duplicates depend on it
+        r = process(str(INVOICES / name), conn, None)
+        codes = {i.code for i in r.issues}
+        assert r.status.value in exp["status"], f"{name}: {r.status.value}"
+        for flag in exp["must_flag"]:  # a nested list means any one of those codes
+            assert ({flag} if isinstance(flag, str) else set(flag)) & codes, f"{name}: missing {flag}"
+
+
+def test_nothing_blocked_is_ever_paid(conn):
+    for name in EXPECTED:
+        r = process(str(INVOICES / name), conn, None)
+        if any(i.severity == Severity.block for i in r.issues):
+            assert r.status != Status.paid, name
+
+
+# ---------- ingestion ----------
+
+def test_parser_reads_typo_ridden_invoice():
+    inv = parse_text(load(INVOICES / "invoice_1002.txt").text)
+    assert inv.vendor == "Gadgets Co." and inv.total == 15000
+    assert [(li.item, li.quantity, li.unit_price) for li in inv.line_items] == [("GadgetX", 20, 750)]
+
+
+def test_parser_repairs_ocr_digits_and_spaced_item_names():
+    inv = parse_text(load(INVOICES / "invoice_1012.pdf").text)
+    assert inv.invoice_date == "2026-01-26"  # printed as 26-Jan-2O26
+    assert [li.item for li in inv.line_items] == ["Widget A", "WidgetB", "Gadget X"]
+    assert inv.line_items[1].amount == 3500  # printed as $3,500.O0
+
+
+def test_parser_reads_two_column_pdf_layout():
+    inv = parse_text(load(INVOICES / "invoice_1013.pdf").text)
+    assert inv.vendor == "Atlas Industrial Supply" and inv.due_date == "2026-03-24"
+    assert len(inv.line_items) == 8 and inv.line_items[3].note == "Volume discount"
+
+
+def test_email_body_uses_vendor_not_sender_address():
+    inv = parse_text(load(INVOICES / "invoice_1008.txt").text)
+    assert inv.vendor == "NoProd Industries"
+
+
+def test_extraction_self_corrects_when_model_disagrees_with_document():
+    doc = load(INVOICES / "invoice_1001.txt")
+    right = parse_text(doc.text)
+    wrong = right.model_copy(update={"total": 500.0})
+    llm, events = FakeLLM(wrong, right), []
+    inv, issues = ingestion.ingest(doc, llm, lambda *a: events.append(a))
+    assert inv.total == 5000 and llm.usage.calls == 2 and not issues
+    assert "printed total line says 5000.0" in llm.prompts[1]
+
+
+def test_model_outage_falls_back_to_rule_parser():
+    doc = load(INVOICES / "invoice_1001.txt")
+    inv, issues = ingestion.ingest(doc, FakeLLM(TimeoutError("api down")), noop)
+    assert inv.total == 5000 and [i.code for i in issues] == ["model_unavailable"]
+
+
+# ---------- approval: critique loop and guardrails ----------
+
+def _inv(total=5000.0):
+    return Invoice(invoice_number="INV-9", vendor="Widgets Inc.", total=total,
+                   line_items=[LineItem(item="WidgetA", quantity=1, unit_price=total)])
+
+
+def test_guardrail_overrides_model_approving_a_blocked_invoice(conn):
+    issues = [Issue(code="exceeds_stock", severity=Severity.block, message="too many")]
+    llm = FakeLLM(Decision(action="approve", reasoning="looks fine"), Critique(agrees=True))
+    decision, _ = approval.approve(_inv(), issues, conn, llm, noop)
+    assert decision.action == "reject"
+
+
+def test_guardrail_escalates_model_approving_an_unknown_vendor(conn):
+    issues = [Issue(code="unknown_vendor", severity=Severity.review, message="not on file")]
+    llm = FakeLLM(Decision(action="approve", reasoning="fine"), Critique(agrees=True))
+    decision, _ = approval.approve(_inv(), issues, conn, llm, noop)
+    assert decision.action == "escalate"
+
+
+def test_critic_objection_makes_vp_agent_revise(conn):
+    issues = [Issue(code="price_above_catalog", severity=Severity.review, message="+20%")]
+    llm = FakeLLM(Decision(action="approve", reasoning="ok"), Critique(agrees=False, problems=["ignores price"]),
+                  Decision(action="escalate", reasoning="price needs PO check"), Critique(agrees=True))
+    decision, rounds = approval.approve(_inv(), issues, conn, llm, noop)
+    assert decision.action == "escalate" and rounds == 2
+    assert "ignores price" in llm.prompts[2]
+
+
+def test_unresolved_disagreement_escalates_to_a_person(conn):
+    issues = [Issue(code="price_above_catalog", severity=Severity.review, message="+20%")]
+    no = Critique(agrees=False, problems=["still wrong"])
+    llm = FakeLLM(Decision(action="approve", reasoning="a"), no, Decision(action="approve", reasoning="b"), no)
+    decision, _ = approval.approve(_inv(), issues, conn, llm, noop)
+    assert decision.action == "escalate"
+
+
+def test_clean_small_invoice_skips_critique(conn):
+    llm = FakeLLM(Decision(action="approve", reasoning="clean"))
+    decision, rounds = approval.approve(_inv(), [], conn, llm, noop)
+    assert decision.action == "approve" and rounds == 0 and llm.usage.calls == 1
+
+
+def test_large_clean_invoice_still_gets_critique(conn):
+    llm = FakeLLM(Decision(action="approve", reasoning="clean"), Critique(agrees=True))
+    _, rounds = approval.approve(_inv(total=12_000), [], conn, llm, noop)
+    assert rounds == 1
+
+
+# ---------- payment and human review ----------
+
+def test_payment_is_idempotent(conn):
+    inv = _inv()
+    assert pay(inv, "r1", conn, noop)["status"] == "success"
+    assert pay(inv, "r2", conn, noop)["status"] == "skipped_duplicate"
+    assert len(db.payments_for(conn, "INV-9")) == 1
+
+
+def test_person_can_approve_an_escalated_invoice(conn):
+    r = process(str(INVOICES / "invoice_1014.xml"), conn, None)
+    assert r.status == Status.needs_review
+    done = resolve_review(r.run_id, "approve", "FX rate confirmed by treasury", conn)
+    assert done.status == Status.paid and db.payments_for(conn, "INV-1014")
+
+
+def test_rejected_invoice_cannot_be_reopened_and_paid(conn):
+    r = process(str(INVOICES / "invoice_1016.json"), conn, None)
+    assert r.status == Status.rejected
+    with pytest.raises(ValueError):
+        resolve_review(r.run_id, "approve", "", conn)
+
+
+def test_unsupported_file_fails_cleanly(conn, tmp_path):
+    bad = tmp_path / "invoice.docx"
+    bad.write_text("x")
+    r = process(str(bad), conn, None)
+    assert r.status == Status.failed and r.issues[0].code == "unreadable"

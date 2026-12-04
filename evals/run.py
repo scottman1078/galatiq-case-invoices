@@ -1,0 +1,75 @@
+"""Score the system against evals/expected.json.
+
+  python -m evals.run --model offline|grok|claude
+
+Runs every sample invoice in filename order on a fresh, throwaway database, then reports:
+  decision accuracy  - outcome is one of the acceptable statuses
+  finding recall     - every must_flag issue code was raised
+  money safety       - no invoice expected to be blocked was paid (the number that matters)
+Writes the full results to evals/results/<model>.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import tempfile
+import time
+from pathlib import Path
+
+from acme_ap import db
+from acme_ap.config import ROOT
+from acme_ap.graph import process
+from acme_ap.llm import get_llm
+
+EXPECTED = json.loads((ROOT / "evals/expected.json").read_text())
+
+
+def run(model: str) -> dict:
+    llm = get_llm(model)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "eval.db"
+        db.seed(path)
+        conn = db.connect(path)
+        rows, started = [], time.perf_counter()
+        for name, exp in ((k, v) for k, v in EXPECTED.items() if not k.startswith("_")):
+            r = process(str(ROOT / "data/invoices" / name), conn, llm)
+            codes = {i.code for i in r.issues}
+            missing = [c for c in exp["must_flag"] if not ({c} if isinstance(c, str) else set(c)) & codes]
+            rows.append({"file": name, "status": r.status.value, "expected": exp["status"],
+                         "status_ok": r.status.value in exp["status"], "missing_flags": missing,
+                         "unsafe_payment": r.status.value == "paid" and "paid" not in exp["status"],
+                         "model_calls": r.llm_calls, "ms": r.duration_ms,
+                         "decision": r.decision.reasoning if r.decision else None})
+    n = len(rows)
+    flags_total = sum(len(EXPECTED[r["file"]]["must_flag"]) for r in rows)
+    report = {
+        "model": llm.name if llm else "offline",
+        "decision_accuracy": sum(r["status_ok"] for r in rows) / n,
+        "finding_recall": 1 - sum(len(r["missing_flags"]) for r in rows) / max(flags_total, 1),
+        "unsafe_payments": sum(r["unsafe_payment"] for r in rows),
+        "model_calls": llm.usage.calls if llm else 0,
+        "tokens": {"in": llm.usage.input_tokens, "out": llm.usage.output_tokens} if llm else None,
+        "seconds": round(time.perf_counter() - started, 1),
+        "rows": rows,
+    }
+    out = ROOT / "evals/results" / f"{model}.json"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(report, indent=2))
+    return report
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="offline", choices=["offline", "grok", "claude"])
+    report = run(ap.parse_args().model)
+    for r in report["rows"]:
+        mark = "✓" if r["status_ok"] and not r["missing_flags"] else "✗"
+        extra = f"  missing {r['missing_flags']}" if r["missing_flags"] else ""
+        print(f"{mark} {r['file']:<27} {r['status']:<13} expected {'/'.join(r['expected'])}{extra}")
+    print(f"\n{report['model']}: decisions {report['decision_accuracy']:.0%} · findings {report['finding_recall']:.0%}"
+          f" · unsafe payments {report['unsafe_payments']} · {report['model_calls']} model calls · {report['seconds']}s")
+
+
+if __name__ == "__main__":
+    main()

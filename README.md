@@ -1,119 +1,160 @@
-# Galatiq Case: Invoice Processing Automation
+# Acme AP: multi-agent invoice processing
 
-## Background
-
-Acme Corp is a PE-backed manufacturing firm losing **$2M/year** on manual invoice processing. Invoices arrive via email as PDFs in messy formats with frequent errors. Staff manually extract data, validate against a legacy inventory database (inconsistent), obtain VP approval (via email chains), and process payment (via a banking API).
-
-**Current pain points:**
-- 30% error rate
-- 5-day processing delays
-- Frustrated stakeholders
-
-## Objective
-
-Build a **multi-agent system** that automates the end-to-end invoice processing workflow. The system must run as a working prototype — not just designs or slides.
-
-## Workflow
-
-The system should handle four stages:
-
-1. **Ingestion** — Extract structured data from invoice documents (PDFs, text files). Fields include: Vendor, Amount, Items (with quantities), and Due Date. Expect unstructured text, typos, missing data, and potentially fraudulent entries.
-
-2. **Validation** — Verify extracted data against a mock inventory database (SQLite). Flag mismatches such as quantity exceeding available stock or items not found in inventory.
-
-3. **Approval** — Simulate VP-level review with rule-based decision-making (e.g., invoices over $10K require additional scrutiny). The agent should reason through approval/rejection with a reflection or critique loop.
-
-4. **Payment** — If approved, call a mock payment function. If rejected, log the rejection with reasoning.
-
-## Technical Requirements
-
-- **LLM Integration**: Use xAI's Grok as the core reasoning engine (via the xAI API at https://grok.x.ai). Other models are acceptable if you don't have an API key.
-- **Multi-Agent Orchestration**: Use a framework such as LangGraph, CrewAI, AutoGen, or a custom solution.
-- **Agent Capabilities**: Function calling / tool use, structured outputs, and self-correction loops.
-- **Runtime**: Assume no internet for external APIs — simulate everything locally.
-- **Tech Stack**: Python (preferred), with libraries like `langchain`, `crewai`, `autogen`, `pdfplumber`, `PyMuPDF`, etc. Run locally — no cloud deployment.
-
-## Provided Resources
-
-### Mock Invoice Data
-
-Sample invoices are provided in the `data/invoices/` directory in various formats (PDF, CSV, JSON, TXT). Use these as inputs for testing. The data intentionally includes a mix of clean entries and problematic ones — identifying and handling issues is part of the challenge.
-
-### Mock Inventory Database (Required Setup)
-
-Before running the system, you **must** create a local SQLite database that the validation agent will check invoices against. The sample invoices in `data/invoices/` reference specific items and quantities — your database needs to contain matching inventory records so the validation stage can flag mismatches, out-of-stock items, and unknown products.
-
-Below is a starter schema and seed data that covers the core items referenced across the provided invoices:
-
-```python
-import sqlite3
-
-conn = sqlite3.connect('inventory.db')  # Persist to file so all agents can access it
-cursor = conn.cursor()
-
-cursor.execute('CREATE TABLE IF NOT EXISTS inventory (item TEXT PRIMARY KEY, stock INTEGER)')
-cursor.execute("""
-    INSERT INTO inventory VALUES
-    ('WidgetA', 15),
-    ('WidgetB', 10),
-    ('GadgetX', 5),
-    ('FakeItem', 0)
-""")
-conn.commit()
-```
-
-**Why this matters:** The sample invoices are designed to test your validation logic against this database. For example:
-
-| Scenario | Invoice | What should happen |
-|---|---|---|
-| Normal order within stock | INV-1001, INV-1004, INV-1006 | Items found, quantities valid — passes validation |
-| Quantity exceeds stock | INV-1002 (requests 20× GadgetX, only 5 in stock) | Flagged as stock mismatch |
-| Fraudulent / zero-stock item | INV-1003 (references FakeItem, 0 stock) | Flagged as out of stock or suspicious |
-| Item not in database at all | INV-1008 (SuperGizmo, MegaSprocket), INV-1016 (WidgetC) | Flagged as unknown item |
-| Invalid data | INV-1009 (negative quantity) | Flagged as data integrity issue |
-
-You may extend the seed data with additional items or columns (e.g., unit price, category) to support richer validation — the above is the minimum needed to exercise the provided test invoices. If you want your system to also validate pricing or vendor information, consider adding tables for those as well.
-
-### Mock Payment API
-
-```python
-def mock_payment(vendor, amount):
-    print(f"Paid {amount} to {vendor}")
-    return {"status": "success"}
-```
-
-### Grok API Setup
-
-```python
-from xai import Grok
-
-client = Grok(api_key="your_key")
-response = client.chat.completions.create(
-    model="grok-3",
-    messages=[{"role": "user", "content": "Reason about this..."}]
-)
-```
-
-## Running the System
-
-The system should be executable from the command line:
+A working prototype for the [Galatiq invoice case](CASE.md). Invoices come in as PDF, TXT, JSON, CSV or
+XML. Agents read them, check them against inventory, the vendor master and the payment ledger, decide
+with a second agent auditing that decision, and pay each one exactly once. Anything the system is not
+sure about goes to a person, in a web UI, with the evidence laid out.
 
 ```bash
-python main.py --invoice_path=data/invoices/invoice1.txt
+python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+python main.py --all --model offline        # all 20 sample files, no API key needed, under a second
+python main.py --invoice_path=data/invoices/invoice_1003.txt --model grok   # needs XAI_API_KEY
+python main.py --serve                       # web UI on http://localhost:8000
+python -m pytest                             # 18 tests, offline
+python -m evals.run --model grok             # scores the system against expected outcomes
 ```
 
-Output should include structured logs and results.
+## What it found in the sample data
 
-## Evaluation Criteria
+Run against all 20 files in filename order (the order matters: three invoices arrive twice):
 
-- **Functionality** — Does the system work end-to-end?
-- **Code Quality** — Clean, testable, well-structured code with error handling and observability
-- **Agentic Sophistication** — LLM integration, multi-agent flow, tool use, self-correction loops
-- **Shipping Mindset** — Valuable MVP delivered under ambiguity; scope ruthlessly cut where needed
-- **Presentation** — Clear translation of technical decisions to business impact
-- **Above/Beyond** - Have you made it your own? Implemented additional features that make the solution feel great? Expanded assumptions? Added to test cases?
-- **UI/UX** - Users will understand and enjoy using this system.
+| Outcome | Invoices | Why |
+|---|---|---|
+| **Paid** (5) | 1001, 1004, 1006, 1011, 1015 | Every check passed |
+| **Rejected** (10) | 1002, 1003, 1005, 1007, 1008, 1009, 1013 (both copies), 1016, 1011 second copy | Blocking findings; vendor asked for a corrected invoice |
+| **Needs a person** (5) | 1004 revised, 1010, 1012 (both copies), 1014 | Judgment calls the system should not make alone |
 
-## Submission
+Things worth calling out, because they are not in the brief's table:
 
-Submit your solution as a link to a public GitHub repository — GitHub only (github.com).
+- **Two invoices don't add up.** INV-1007's total is $110 less than its own subtotal plus tax, and INV-1013's is
+  $50 more. Both would have been paid at the printed total by a clerk working from the bottom line.
+- **Three invoices arrive twice** (1011 as TXT and PDF, 1012 as TXT and PDF, 1013 as JSON and PDF). INV-1011
+  is paid once; the second copy is rejected as a duplicate. The ledger also enforces an idempotency key, so
+  even a bug upstream cannot pay twice.
+- **INV-1004 comes back revised** with an extra $4,050 of goods after the original was paid. It goes to a
+  person with the note "pay at most the difference, after confirming the PO amendment".
+- **INV-1012's vendor says it changed its name** ("QuickShip Distributers, formerly FastShip Ltd."), and its
+  total is $25 under the $10k VP threshold. No rule was written for renames; the risk-review agent caught it
+  and said to confirm the change using the contact details already on file, not the ones on the invoice.
+- **INV-1002 has Net 30 terms but a due date equal to the invoice date**, a common way to pull payment forward.
+- **INV-1013 orders WidgetA across three lines** (15 + 5 + 2). Each line alone fits in stock; together they
+  don't. Stock is checked on the total per item, not per line.
+- **INV-1014 is in EUR.** The payment API takes an amount with no currency, so it is never auto-paid.
+
+## How it works
+
+```
+             ┌────────────┐   ┌──────────────┐   ┌───────────────────────┐   ┌───────────┐
+ file ──────>│ Ingestion  │──>│  Validation  │──>│ Approval              │──>│ Payment   │──> paid
+ (pdf, txt,  │ agent      │   │  agent       │   │  VP agent (tools)     │   │ agent     │
+  json, csv, │            │   │              │   │   ⇅ critic agent      │   └───────────┘
+  xml)       │ model read │   │ 25 rule      │   │  guardrails (code)    │──> rejected, reason logged
+             │ ⇅ rule read│   │ checks +     │   └───────────────────────┘──> needs a person (UI / CLI)
+             └────────────┘   │ risk agent   │
+                              └──────────────┘
+```
+
+Orchestrated as a LangGraph state machine (`acme_ap/graph.py`). Every hand-off is a typed pydantic object
+(`acme_ap/schemas.py`), and every step is written to a trace with its timing, shown in the CLI and the UI.
+
+**1. Ingestion** (`agents/ingestion.py`). JSON, CSV and XML are mapped in code: no reason to pay a model to
+read a field that is already labelled. Free text and PDFs go to the model with instructions to copy values
+exactly as printed, including wrong ones (a wrong total is evidence). The model's answer is then compared
+with an independent rule-based read of the same text. If they disagree on the total, the line count or any
+quantity, the model is told exactly where and reads again: a **self-correction loop**, up to two passes.
+If the model is down, the rule-based read is used and the invoice carries a note saying so.
+
+**2. Validation** (`agents/validation.py`). Twenty-five checks run as code, because they are rules: the same
+answer every time, no tokens, easy to audit. Fields, dates and terms, line and total arithmetic to the
+cent, inventory (unknown, zero stock, over stock, price above catalog), vendor master, payment ledger
+(duplicate, revision, already in the queue), the approval threshold, and pressure language. Each finding
+has a severity: **block** (cannot be paid as is), **review** (needs judgment) or **info**.
+Then a **risk-review agent** reads the original document for what rules miss. It can only add findings, at
+review severity. **The model can raise risk; it can never clear a rule's finding.**
+
+**3. Approval** (`agents/approval.py`). The **VP agent** gets the invoice, the findings and the written
+policy (`config.py`, rules P1 to P7), and can call tools (`lookup_inventory`, `vendor_history`,
+`ledger_lookup`) before it submits approve, reject or escalate with reasoning that cites the rules. A
+**critic agent** then audits that decision against the policy and the evidence. If it objects, the
+objections go back to the VP agent for a revised decision. If they still disagree after two rounds, the
+invoice goes to a person. The critique runs whenever there is risk (any finding, or a total within 5% of
+or over $10k); a clean $2,750 invoice skips it, so model calls are spent where the risk is.
+**Guardrails in code** run last: a model can never approve an invoice with a blocking finding, an unknown
+vendor, pressure language, a revision of a paid invoice, or a foreign currency, however good its reasoning
+sounds. Overrides are logged.
+
+**4. Payment** (`agents/payment.py`). Calls the brief's `mock_payment(vendor, amount)` unchanged, once,
+behind an idempotency key (invoice number, vendor, amount, currency) stored in the ledger. Rejections are
+stored with their reasoning.
+
+**Human in the loop.** Escalated invoices wait in the UI's review queue with the findings, the agents'
+reasoning, the line items, the trace and the original document side by side. A person approves or rejects
+with a note for the audit trail (`python main.py --resolve RUN_ID --action approve --note "..."` from the
+CLI). A person cannot approve past a blocking finding either: that needs a corrected invoice.
+
+## Models
+
+`--model grok` (xAI, the default when `XAI_API_KEY` is set), `--model claude`, or `--model offline`.
+Agents call one interface (`acme_ap/llm.py`) with two methods, `structured()` and `tool_loop()`, so the
+model is a setting, not a rewrite. Offline mode runs every agent's rule-based path. It exists so the
+system runs and the tests pass with no key and no network, and because it is the fallback when a model
+call fails in production.
+
+## Evals
+
+`python -m evals.run --model <name>` runs all 20 files on a throwaway database and scores three things
+against `evals/expected.json`: decision accuracy, finding recall (did it raise every issue it must), and
+**unsafe payments** (anything paid that should not have been). The last is the number that matters.
+
+| Run | Decisions | Findings | Unsafe payments | Model calls | Time |
+|---|---|---|---|---|---|
+| offline (rules only) | 20 / 20 | 100% | 0 | 0 | 0.1 s |
+| Claude Opus 5.5 | 19 / 20 on first run, see below | 96% | 0 | 88 | 317 s (about 16 s per invoice) |
+| Grok | pending: needs an xAI key | | | | |
+
+The one "miss" on the Claude run was the model being right and my expected answers being wrong. The brief
+lists INV-1004 as a normal invoice. Claude escalated it: the vendor's address is 742 Evergreen Terrace,
+Springfield, the Simpsons' house, and a real supplier name on a fake remit-to address is a classic
+impersonation pattern. That held the revised INV-1004 too (it was flagged as a second copy in the review
+queue rather than a revision of a paid invoice). I changed the expected outcomes to accept escalation for
+INV-1004, which is exactly the loop production evals should run: every disagreement is either a bug or a
+better answer, and you find out which by reading it. Token use for the Claude run: 173k in, 31k out.
+
+## What I cut, and what production needs
+
+Scope was cut to what proves the workflow end to end on the given data. Next, in order:
+
+1. **Three-way match instead of stock on hand.** The brief checks invoices against inventory levels. Real
+   AP matches invoice to purchase order to goods receipt. The validation agent's inventory check is the
+   seam where the ERP (SAP, NetSuite) connector goes; the rest of the pipeline does not change.
+2. **Inbox ingestion and OCR.** Invoices arrive by email; scanned PDFs need OCR before the extraction agent.
+3. **Vendor onboarding and bank-detail changes** as their own workflow: the most common real AP fraud is
+   a changed remittance account, which this data does not exercise.
+4. **Real approvals.** Escalations to Slack or email with approve / reject links, and a limit of authority
+   table per approver instead of one $10k threshold.
+5. **Production evals.** Grow the eval set from every human override, and run it in CI before any prompt
+   or model change ships.
+
+## Repo map
+
+```
+main.py                 CLI
+acme_ap/graph.py        LangGraph workflow, run trace, human review
+acme_ap/agents/         ingestion, validation (+ risk agent), approval (VP + critic + guardrails), payment
+acme_ap/llm.py          Grok / Claude behind one interface, tool loop, schema self-correction
+acme_ap/loaders.py      PDF / TXT / JSON / CSV / XML
+acme_ap/textparse.py    rule-based reader for free text (offline mode and cross-check)
+acme_ap/config.py       approval policy P1-P7 and thresholds
+acme_ap/db.py           SQLite: inventory, vendor master, payment ledger, runs
+acme_ap/server.py       web UI backend (standard library)
+ui/index.html           web UI
+tests/                  18 offline tests, including scripted-model tests of every loop and guardrail
+evals/                  expected outcomes and the eval runner
+```
+
+Assumptions are written where they are made: the vendor master (`db.py`) treats the vendors on the clean
+sample invoices as approved suppliers; catalog prices are the prices on the clean invoices; stock is not
+decremented on payment, because the brief's own expected outcomes (1001, 1004 and 1006 all pass) only work
+if it is not.
+
+Built by Scott Molluso with Claude Code as the pair programmer, the way I build day to day.

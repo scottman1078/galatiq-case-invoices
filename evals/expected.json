@@ -1,0 +1,170 @@
+{
+  "_doc": "Expected outcome per sample file, processed in filename order against a fresh DB (order matters: duplicates). 'status' lists every acceptable outcome; 'must_flag' lists issue codes the system must raise. A nested list in must_flag means any one of those codes is enough.",
+  "invoice_1001.txt": {
+    "status": [
+      "paid"
+    ],
+    "must_flag": []
+  },
+  "invoice_1002.txt": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "exceeds_stock",
+      "terms_mismatch"
+    ]
+  },
+  "invoice_1003.txt": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "zero_stock_item",
+      "unknown_vendor",
+      "pressure_language",
+      "unreadable_due_date"
+    ]
+  },
+  "invoice_1004.json": {
+    "status": [
+      "paid",
+      "needs_review"
+    ],
+    "must_flag": []
+  },
+  "invoice_1004_revised.json": {
+    "status": [
+      "needs_review"
+    ],
+    "must_flag": [
+      [
+        "revision_of_paid",
+        "duplicate_pending"
+      ]
+    ]
+  },
+  "invoice_1005.json": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "exceeds_stock"
+    ]
+  },
+  "invoice_1006.csv": {
+    "status": [
+      "paid"
+    ],
+    "must_flag": []
+  },
+  "invoice_1007.csv": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "exceeds_stock",
+      "total_mismatch"
+    ]
+  },
+  "invoice_1008.txt": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "unknown_item",
+      "unknown_vendor",
+      "near_threshold"
+    ]
+  },
+  "invoice_1009.json": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "missing_vendor",
+      "nonpositive_quantity",
+      "nonpositive_total"
+    ]
+  },
+  "invoice_1010.txt": {
+    "status": [
+      "needs_review",
+      "paid"
+    ],
+    "must_flag": [
+      "price_above_catalog"
+    ]
+  },
+  "invoice_1011.pdf": {
+    "status": [
+      "paid"
+    ],
+    "must_flag": []
+  },
+  "invoice_1011.txt": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "duplicate_paid"
+    ]
+  },
+  "invoice_1012.pdf": {
+    "status": [
+      "needs_review"
+    ],
+    "must_flag": [
+      "unknown_vendor",
+      "near_threshold"
+    ]
+  },
+  "invoice_1012.txt": {
+    "status": [
+      "needs_review"
+    ],
+    "must_flag": [
+      "duplicate_pending"
+    ]
+  },
+  "invoice_1013.json": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "exceeds_stock",
+      "total_mismatch"
+    ]
+  },
+  "invoice_1013.pdf": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "exceeds_stock",
+      "total_mismatch"
+    ]
+  },
+  "invoice_1014.xml": {
+    "status": [
+      "needs_review"
+    ],
+    "must_flag": [
+      "non_usd_currency"
+    ]
+  },
+  "invoice_1015.csv": {
+    "status": [
+      "paid"
+    ],
+    "must_flag": []
+  },
+  "invoice_1016.json": {
+    "status": [
+      "rejected"
+    ],
+    "must_flag": [
+      "unknown_item"
+    ]
+  }
+}

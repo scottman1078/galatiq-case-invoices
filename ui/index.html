@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acme AP · Invoice Agents</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #14181f; --muted: #6b7280; --line: #e5e7eb;
+    --paid: #0f7b4c; --paid-bg: #e6f4ed; --rej: #b42318; --rej-bg: #fdecea;
+    --rev: #9a5b00; --rev-bg: #fff4e0; --fail: #6b21a8; --fail-bg: #f3e8ff; --accent: #1f4fd6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; background: var(--panel);
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; }
+  header .sub { color: var(--muted); }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: var(--accent); }
+  header .spacer { flex: 1; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); border-radius: 8px;
+           padding: 7px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.good { background: var(--paid); color: #fff; border-color: var(--paid); }
+  button.bad { background: var(--rej); color: #fff; border-color: var(--rej); }
+  button:disabled { opacity: .5; cursor: default; }
+  select, textarea { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 7px; background: #fff; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 16px 24px 0; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .kpi b { display: block; font-size: 22px; }
+  .kpi span { color: var(--muted); font-size: 12px; }
+  main { display: grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px 24px 24px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .controls { padding: 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row select { flex: 1; min-width: 0; }
+  .drop { border: 1px dashed #c7ccd4; border-radius: 8px; padding: 10px; text-align: center; color: var(--muted);
+          cursor: pointer; }
+  .drop.over { border-color: var(--accent); color: var(--accent); background: #f5f7ff; }
+  .filters { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .filters button { padding: 3px 10px; font-size: 12px; border-radius: 999px; }
+  .filters button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .list { max-height: calc(100vh - 330px); overflow: auto; }
+  .item { padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; display: grid; gap: 2px; }
+  .item:hover { background: #fafbfc; } .item.sel { background: #f0f4ff; }
+  .item .top { display: flex; justify-content: space-between; gap: 8px; }
+  .item .meta { color: var(--muted); font-size: 12px; }
+  .status { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em;
+            padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+  .paid { color: var(--paid); background: var(--paid-bg); } .rejected { color: var(--rej); background: var(--rej-bg); }
+  .needs_review { color: var(--rev); background: var(--rev-bg); } .failed { color: var(--fail); background: var(--fail-bg); }
+  .detail { padding: 20px 24px; min-height: 400px; }
+  .empty { color: var(--muted); text-align: center; padding: 80px 20px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .head h2 { margin: 0 0 4px; font-size: 20px; }
+  .amount { font-size: 26px; font-weight: 700; text-align: right; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18px; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 22px 0 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; } td.n, th.n { text-align: right; }
+  .issue { display: flex; gap: 10px; padding: 8px 10px; border-radius: 8px; margin-bottom: 6px; }
+  .issue.block { background: var(--rej-bg); } .issue.review { background: var(--rev-bg); } .issue.info { background: #f3f4f6; }
+  .issue code { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .issue .src { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .decision { border-left: 4px solid var(--accent); background: #f8faff; padding: 12px 14px; border-radius: 6px; }
+  .decision.reject { border-color: var(--rej); background: #fff8f7; }
+  .decision.escalate { border-color: var(--rev); background: #fffaf0; }
+  .decision.approve { border-color: var(--paid); background: #f4fbf7; }
+  .chip { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #e5e7eb; margin-right: 4px; }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { display: grid; grid-template-columns: 90px 1fr 60px; gap: 10px; padding: 6px 0;
+                 border-bottom: 1px dashed var(--line); font-size: 13px; }
+  .timeline .stage { font-weight: 600; text-transform: capitalize; }
+  .timeline .ms { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .reviewbox { margin-top: 16px; padding: 14px; border: 1px solid #f1d8a8; background: var(--rev-bg); border-radius: 10px; }
+  .reviewbox textarea { width: 100%; min-height: 54px; margin: 8px 0; }
+  pre { background: #f6f7f9; padding: 12px; border-radius: 8px; overflow: auto; max-height: 260px; font-size: 12px; }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: var(--ink); color: #fff; padding: 10px 14px;
+           border-radius: 8px; opacity: 0; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #cbd5e1; border-top-color: var(--accent);
+          border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Acme AP</h1><span class="sub">Invoice agents</span><span class="pill" id="model">…</span>
+  <span class="spacer"></span>
+  <button id="reset" title="Clear payments and runs, reseed inventory">Reset demo</button>
+</header>
+
+<section class="kpis">
+  <div class="kpi"><b id="k-total">0</b><span>Invoices processed</span></div>
+  <div class="kpi"><b id="k-paid">$0</b><span>Paid automatically or approved</span></div>
+  <div class="kpi"><b id="k-rej">0</b><span>Rejected, vendor notified</span></div>
+  <div class="kpi"><b id="k-rev">0</b><span>Waiting for a person</span></div>
+  <div class="kpi"><b id="k-time">–</b><span>Median time per invoice</span></div>
+</section>
+
+<main>
+  <section class="panel">
+    <div class="controls">
+      <div class="row">
+        <select id="sample"></select>
+        <button class="primary" id="run">Process</button>
+      </div>
+      <div class="row">
+        <button id="runall" style="flex:1">Process all sample invoices</button>
+      </div>
+      <label class="drop" id="drop">Drop an invoice here or click to upload (PDF, TXT, JSON, CSV, XML)
+        <input type="file" id="file" hidden accept=".pdf,.txt,.json,.csv,.xml,.eml">
+      </label>
+    </div>
+    <div class="filters" id="filters"></div>
+    <div class="list" id="list"></div>
+  </section>
+
+  <section class="panel detail" id="detail">
+    <div class="empty">
+      <p><b>Process an invoice to see the agents work.</b></p>
+      <p>Each invoice goes through four agents: ingestion reads it, validation checks it against
+      inventory, vendors and the payment ledger, the VP agent decides with an auditor agent checking
+      its reasoning, and payment pays it once or logs why not. Anything the agents are unsure about waits here for you.</p>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = (n, cur = "USD") => n == null ? "–" : new Intl.NumberFormat("en-US", { style: "currency", currency: cur }).format(n);
+const LABEL = { paid: "Paid", rejected: "Rejected", needs_review: "Needs review", failed: "Failed" };
+let state = { runs: [] }, selected = null, filter = "all", busy = false;
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2600); }
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, opts);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+async function load() {
+  state = await api("/api/state");
+  $("model").textContent = state.model;
+  if (!$("sample").options.length) $("sample").innerHTML = state.samples.map((s) => `<option>${esc(s)}</option>`).join("");
+  render();
+}
+
+function render() {
+  const runs = state.runs;
+  const count = (s) => runs.filter((r) => r.status === s).length;
+  $("k-total").textContent = runs.length;
+  $("k-paid").textContent = money(state.paid_total);
+  $("k-rej").textContent = count("rejected");
+  $("k-rev").textContent = count("needs_review");
+  const ms = runs.map((r) => r.duration_ms).sort((a, b) => a - b);
+  $("k-time").textContent = ms.length ? (ms[Math.floor(ms.length / 2)] / 1000).toFixed(1) + "s" : "–";
+
+  const tabs = [["all", "All", runs.length], ["needs_review", "Needs review", count("needs_review")],
+                ["paid", "Paid", count("paid")], ["rejected", "Rejected", count("rejected")]];
+  $("filters").innerHTML = tabs.map(([k, l, n]) => `<button data-f="${k}" class="${filter === k ? "on" : ""}">${l} ${n}</button>`).join("");
+  const shown = runs.filter((r) => filter === "all" || r.status === filter);
+  $("list").innerHTML = shown.length ? shown.map((r) => {
+    const inv = r.invoice || {};
+    const top = r.issues.filter((i) => i.severity !== "info")[0];
+    return `<div class="item ${selected === r.run_id ? "sel" : ""}" data-id="${r.run_id}">
+      <div class="top"><b>${esc(inv.invoice_number || r.source_file.split("/").pop())}</b><span class="status ${r.status}">${LABEL[r.status]}</span></div>
+      <div class="top"><span>${esc(inv.vendor || "Unknown vendor")}</span><span>${money(inv.total, inv.currency || "USD")}</span></div>
+      <div class="meta">${esc(r.source_file.split("/").pop())}${top ? " · " + esc(top.code.replaceAll("_", " ")) : ""}</div></div>`;
+  }).join("") : `<div class="empty" style="padding:30px">Nothing here yet.</div>`;
+  if (selected) showDetail(runs.find((r) => r.run_id === selected));
+}
+
+function showDetail(r) {
+  if (!r) return;
+  const inv = r.invoice || {}, cur = inv.currency || "USD", d = r.decision;
+  const lines = (inv.line_items || []).map((li) => `<tr><td>${esc(li.item)}${li.note ? ` <span class="chip">${esc(li.note)}</span>` : ""}</td>
+    <td class="n">${li.quantity}</td><td class="n">${money(li.unit_price, cur)}</td><td class="n">${money(li.amount ?? li.quantity * li.unit_price, cur)}</td></tr>`).join("");
+  const issues = r.issues.length ? r.issues.map((i) => `<div class="issue ${i.severity}"><code>${esc(i.code)}</code><span>${esc(i.message)}</span>
+    <span class="src">${i.source === "risk_agent" ? "risk agent" : i.source}</span></div>`).join("") : `<p>No findings. Every check passed.</p>`;
+  const trace = r.trace.map((e) => `<li><span class="stage">${esc(e.stage)}</span><span>${esc(e.message)}</span><span class="ms">${e.ms} ms</span></li>`).join("");
+  $("detail").innerHTML = `
+    <div class="head"><div>
+        <h2>${esc(inv.invoice_number || "Unreadable invoice")} <span class="status ${r.status}">${LABEL[r.status]}</span></h2>
+        <div>${esc(inv.vendor || "Vendor unknown")}${inv.revision ? ` · revision ${esc(inv.revision)}` : ""}</div>
+        <div class="sub" style="color:var(--muted)">Issued ${esc(inv.invoice_date || "–")} · due ${esc(inv.due_date || "–")} · ${esc(inv.payment_terms || "no terms")} · ${esc(r.source_file.split("/").pop())}</div>
+      </div><div class="amount">${money(inv.total, cur)}</div></div>
+    ${r.status === "needs_review" ? `<div class="reviewbox"><b>Your decision.</b> The agents escalated this invoice. Read the findings and the reasoning below.
+      <textarea id="note" placeholder="Note for the audit trail (required), e.g. 'Confirmed rush pricing with purchasing'"></textarea>
+      <div class="row"><button class="good" data-act="approve">Approve and pay ${money(inv.total, cur)}</button><button class="bad" data-act="reject">Reject</button></div></div>` : ""}
+    ${d ? `<h3>Decision</h3><div class="decision ${d.action}"><b>${d.action === "approve" ? "Approved" : d.action === "reject" ? "Rejected" : "Escalated to a person"}</b>
+      ${d.policy_rules.map((p) => `<span class="chip">${esc(p)}</span>`).join("")}
+      ${r.critique_rounds ? `<span class="chip">${r.critique_rounds} critique round${r.critique_rounds > 1 ? "s" : ""}</span>` : ""}
+      <p style="margin:6px 0 0">${esc(d.reasoning)}</p></div>` : ""}
+    <h3>Findings</h3>${issues}
+    <div class="grid2">
+      <div><h3>Line items</h3><table><tr><th>Item</th><th class="n">Qty</th><th class="n">Unit</th><th class="n">Amount</th></tr>${lines}
+        <tr><td colspan="3">Subtotal</td><td class="n">${money(inv.subtotal, cur)}</td></tr>
+        <tr><td colspan="3">Tax${inv.shipping ? " + shipping" : ""}</td><td class="n">${money((inv.tax_amount || 0) + (inv.shipping || 0), cur)}</td></tr>
+        <tr><td colspan="3"><b>Total</b></td><td class="n"><b>${money(inv.total, cur)}</b></td></tr></table></div>
+      <div><h3>Agent trace</h3><ul class="timeline">${trace}</ul>
+        <p class="sub" style="color:var(--muted);font-size:12px">${esc(r.model)} · ${r.llm_calls} model calls · ${(r.duration_ms / 1000).toFixed(1)} s · run ${esc(r.run_id)}</p></div>
+    </div>
+    <h3>Original document</h3><pre id="src">Loading…</pre>`;
+  api("/api/source?file=" + encodeURIComponent(r.source_file.split("/").pop()))
+    .then((s) => { const el = $("src"); if (el) el.textContent = s.text ?? "PDF: text was extracted with pdfplumber (see trace)."; });
+}
+
+async function runFile(name) {
+  const r = await api("/api/process", { method: "POST", body: JSON.stringify({ file: name }) });
+  selected = r.run_id; await load(); return r;
+}
+
+async function withBusy(label, fn) {
+  if (busy) return; busy = true;
+  document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  const msg = document.createElement("div"); msg.className = "item"; msg.innerHTML = `<span><span class="spin"></span> ${esc(label)}</span>`;
+  $("list").prepend(msg);
+  try { await fn(msg); } catch (e) { toast(e.message); }
+  busy = false; document.querySelectorAll("button").forEach((b) => (b.disabled = false)); await load();
+}
+
+$("run").onclick = () => withBusy(`Processing ${$("sample").value}…`, async () => {
+  const r = await runFile($("sample").value); toast(`${r.invoice?.invoice_number || "Invoice"}: ${LABEL[r.status]}`);
+});
+$("runall").onclick = () => withBusy("Processing all samples…", async (msg) => {
+  for (const [i, s] of state.samples.entries()) {
+    msg.innerHTML = `<span><span class="spin"></span> ${i + 1}/${state.samples.length} ${esc(s)}</span>`; $("list").prepend(msg);
+    await runFile(s);
+  }
+  toast("Batch complete");
+});
+$("reset").onclick = () => withBusy("Resetting…", async () => { await api("/api/reset", { method: "POST" }); selected = null;
+  $("detail").innerHTML = `<div class="empty">Demo reset. Payments and runs cleared.</div>`; });
+
+async function upload(file) {
+  await withBusy(`Processing ${file.name}…`, async () => {
+    const r = await api("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file });
+    selected = r.run_id; toast(`${file.name}: ${LABEL[r.status]}`);
+  });
+}
+$("file").onchange = (e) => e.target.files[0] && upload(e.target.files[0]);
+const drop = $("drop");
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && upload(e.dataTransfer.files[0]); };
+
+$("list").onclick = (e) => { const it = e.target.closest(".item[data-id]"); if (it) { selected = it.dataset.id; render(); } };
+$("filters").onclick = (e) => { const b = e.target.closest("button"); if (b) { filter = b.dataset.f; render(); } };
+$("detail").onclick = async (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const note = $("note").value.trim();
+  if (!note) { toast("Add a note for the audit trail first"); $("note").focus(); return; }
+  await withBusy("Recording decision…", async () => {
+    const r = await api("/api/resolve", { method: "POST", body: JSON.stringify({ run_id: selected, action: b.dataset.act, note }) });
+    toast(`${r.invoice.invoice_number}: ${LABEL[r.status]}`);
+  });
+};
+load();
+</script>
+</body>
+</html>

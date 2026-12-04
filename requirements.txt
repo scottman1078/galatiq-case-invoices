@@ -1,0 +1,6 @@
+langgraph>=1.2
+pydantic>=2.10
+pdfplumber>=0.11
+openai>=1.60
+anthropic>=0.80
+pytest>=8
