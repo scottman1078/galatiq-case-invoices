@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Acme AP · Invoice Agents</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f4fd6'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='800' font-size='17' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #f6f7f9; --panel: #fff; --ink: #14181f; --muted: #6b7280; --line: #e5e7eb;
@@ -94,6 +95,8 @@
   .modelpick { flex: 0 0 auto; min-width: 190px; }
   .modelpick > button { padding: 5px 10px; background: #eef2ff; border-color: #dbe4ff; color: var(--accent); font-weight: 600; }
   .menu .opt small { color: var(--muted); font-weight: 400; }
+  .modelpick .menu { right: auto; min-width: 320px; }
+  .modelpick .opt { gap: 16px; white-space: nowrap; }
   .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; display: grid;
           place-items: center; font-weight: 800; font-size: 14px; }
   .kpi.good b { color: var(--paid); } .kpi.stop b { color: var(--rej); } .kpi.wait b { color: var(--rev); }
