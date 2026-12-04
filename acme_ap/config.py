@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.environ.get("ACME_DB", ROOT / "inventory.db"))
+LOG_PATH = Path(os.environ.get("ACME_LOG", ROOT / "logs/acme_ap.jsonl"))  # one JSON object per agent step
 
 VP_THRESHOLD = 10_000.00          # P2: above this, the VP agent's decision must survive a stricter critique
 NEAR_THRESHOLD_BAND = 0.95        # P6: totals between 95% and 100% of the threshold get a second look

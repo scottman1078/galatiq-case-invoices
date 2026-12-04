@@ -14,6 +14,38 @@ python -m pytest                             # 28 tests, offline
 python -m evals.run --model grok             # scores the system against expected outcomes
 ```
 
+The payment ledger persists between runs; that is how a re-sent invoice is caught. So running the same
+invoice twice rejects the second run as a duplicate. Add `--reset` to start from a clean ledger. Every agent
+step is also written as one JSON object per line to `logs/acme_ap.jsonl` (run id, stage, message, timing,
+data), alongside the readable console output; `--json` prints each final result as JSON.
+
+## What it looks like
+
+All 20 sample invoices processed on Claude. The fraud invoice: every agent's step, the decision with the
+policy rules it relied on, and the findings behind it.
+
+![Rejected fraud invoice in the Acme AP UI](docs/screenshot-fraud.png)
+
+An invoice waiting for a person: the risk agent noticed the vendor says it was "formerly FastShip Ltd." and
+the VP agent says to confirm the rename with the contact on file, not the one printed on the invoice.
+
+![Escalated invoice waiting for a person](docs/screenshot-review.png)
+
+## What it means for Acme
+
+Measured on the 20 sample files. Acme's numbers come from the brief; the prototype's from the eval runs.
+
+| | Today (brief) | Prototype |
+|---|---|---|
+| Time per invoice | 5 days | about 16 seconds with Claude; about 10 ms offline |
+| Errors | 30% error rate, found late or not at all | 15 of 20 files had at least one problem, every one flagged before money moved |
+| Who touches it | Staff extract, check and chase approvals on every invoice | 15 of 20 decided with no person (14 with Claude, which also held INV-1004); the rest go to a person with the evidence laid out |
+| Wrong payments | Not measured | 0 unsafe payments and 0 overpayments across every eval run |
+| Model cost | | about 7 cents an invoice on Claude Opus 5.5 |
+
+In the sample set alone, the agents refused about $184,000 of invoices that should not be paid as sent
+(counting each invoice once), including a $100,000 fake and a $3,000 duplicate.
+
 ## What it found in the sample data
 
 Run against all 20 files in filename order (the order matters: three invoices arrive twice):

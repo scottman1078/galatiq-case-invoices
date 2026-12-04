@@ -309,7 +309,7 @@ function steps(r) {
   const box = (cls, icon, title, time, detail) => `<div class="step ${cls}"><div class="t"><span><span class="ic">${icon}</span>${title}</span><small>${time}</small></div><div class="d">${detail}</div></div>`;
   const read = failed ? box("bad", "✕", "Read", "", "Could not read the file")
     : box(r.issues.some((i) => i.source === "extraction" && i.severity !== "info") ? "warn" : "ok", "✓", "Read", fmt(ms("ingestion")),
-          r.trace.some((e) => e.message.startsWith("Self-correction")) ? "Re-read after a mismatch" : `${(r.invoice?.line_items || []).length} lines extracted`);
+          r.trace.some((e) => e.message.startsWith("Self-correction")) ? "Re-read after a mismatch" : ((n) => `${n} line${n === 1 ? "" : "s"} extracted`)((r.invoice?.line_items || []).length));
   if (failed) return `<div class="steps">${read}${box("idle", "", "Check", "", "")}${box("idle", "", "Decide", "", "")}${box("idle", "", "Pay", "", "")}</div>`;
   const check = box(sev("block") ? "bad" : sev("review") ? "warn" : "ok", sev("block") ? "✕" : sev("review") ? "!" : "✓", "Check",
                     fmt(ms("validation")), sev("block") + sev("review") ? `${sev("block")} blocking · ${sev("review")} to weigh` : "Every check passed");

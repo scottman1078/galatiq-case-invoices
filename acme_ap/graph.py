@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 import uuid
@@ -18,7 +19,7 @@ from langgraph.graph import END, START, StateGraph
 from . import db
 from .agents import approval, ingestion, payment, validation
 from .loaders import load
-from .config import BASE_CURRENCY
+from .config import BASE_CURRENCY, LOG_PATH
 from .schemas import Decision, Invoice, Issue, RunResult, Severity, Status, TraceEvent
 
 
@@ -45,6 +46,9 @@ class Recorder:
         ev = TraceEvent(stage=stage, message=message, ms=int((now - self._t) * 1000), data=data)
         self._t = now
         self.events.append(ev)
+        LOG_PATH.parent.mkdir(exist_ok=True)
+        with LOG_PATH.open("a") as f:
+            f.write(json.dumps({"ts": db.now(), "run_id": self.run_id, **ev.model_dump()}, default=str) + "\n")
         if self.echo:
             self.echo(ev)
 
