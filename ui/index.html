@@ -91,6 +91,9 @@
   .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #cbd5e1; border-top-color: var(--accent);
           border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
   @keyframes s { to { transform: rotate(360deg); } }
+  .modelpick { flex: 0 0 auto; min-width: 190px; }
+  .modelpick > button { padding: 5px 10px; background: #eef2ff; border-color: #dbe4ff; color: var(--accent); font-weight: 600; }
+  .menu .opt small { color: var(--muted); font-weight: 400; }
   .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; display: grid;
           place-items: center; font-weight: 800; font-size: 14px; }
   .kpi.good b { color: var(--paid); } .kpi.stop b { color: var(--rej); } .kpi.wait b { color: var(--rev); }
@@ -123,7 +126,10 @@
 </head>
 <body>
 <header>
-  <span class="logo">A</span><h1>Acme AP</h1><span class="sub">Invoice agents</span><span class="pill" id="model">…</span>
+  <span class="logo">A</span><h1>Acme AP</h1><span class="sub">Invoice agents</span><div class="picker modelpick">
+    <button type="button" id="modelbtn" aria-haspopup="listbox"><span id="modelname">…</span><span class="caret">▾</span></button>
+    <div class="menu" id="modelmenu" role="listbox" hidden></div>
+  </div>
   <span class="spacer"></span>
   <button id="reset" title="Clear payments and runs, reseed inventory">Reset demo</button>
 </header>
@@ -185,7 +191,15 @@ const money = (n, cur = "USD") => {
   catch { return `${esc(cur)} ${Number(n).toFixed(2)}`; }  // a bad currency code must not break the list
 };
 const LABEL = { paid: "Paid", rejected: "Rejected", needs_review: "Needs review", failed: "Failed" };
-let state = { runs: [] }, selected = null, filter = "all", busy = false, picked = null;
+let state = { runs: [] }, selected = null, filter = "all", busy = false, picked = null, model = null;
+const MODEL_INFO = { grok: ["Grok 4.7", "xAI · the brief's default"], claude: ["Claude Opus 5.5", "Anthropic"],
+                     offline: ["Offline", "rules only · no model, instant"] };
+
+function chooseModel(m) {
+  model = m; $("modelname").textContent = "Model: " + MODEL_INFO[m][0];
+  $("modelmenu").innerHTML = state.models.map((x) => `<div class="opt ${x === model ? "on" : ""}" role="option" data-m="${x}">
+    <span>${MODEL_INFO[x][0]}</span><small>${MODEL_INFO[x][1]}</small></div>`).join("");
+}
 
 function pick(name) {
   picked = name; $("picked").textContent = name;
@@ -205,7 +219,7 @@ async function api(path, opts = {}) {
 
 async function load() {
   state = await api("/api/state");
-  $("model").textContent = state.model;
+  if (!model) chooseModel(state.default_model);
   if (!picked) pick(state.samples[0]);
   render();
 }
@@ -306,7 +320,7 @@ function steps(r) {
 }
 
 async function runFile(name) {
-  const r = await api("/api/process", { method: "POST", body: JSON.stringify({ file: name }) });
+  const r = await api("/api/process", { method: "POST", body: JSON.stringify({ file: name, model }) });
   selected = r.run_id; await load(); return r;
 }
 
@@ -321,7 +335,9 @@ async function withBusy(label, fn) {
 
 $("pickbtn").onclick = (e) => { e.stopPropagation(); toggleMenu($("menu").hidden); };
 $("menu").onclick = (e) => { const o = e.target.closest(".opt"); if (o) { pick(o.dataset.s); toggleMenu(false); } };
-document.addEventListener("click", () => toggleMenu(false));
+$("modelbtn").onclick = (e) => { e.stopPropagation(); $("modelmenu").hidden = !$("modelmenu").hidden; };
+$("modelmenu").onclick = (e) => { const o = e.target.closest(".opt"); if (o) { chooseModel(o.dataset.m); $("modelmenu").hidden = true; } };
+document.addEventListener("click", () => { toggleMenu(false); $("modelmenu").hidden = true; });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleMenu(false); });
 $("run").onclick = () => withBusy(`Processing ${picked}…`, async () => {
   const r = await runFile(picked); toast(`${r.invoice?.invoice_number || "Invoice"}: ${LABEL[r.status]}`);
@@ -339,7 +355,7 @@ $("reset").onclick = () => withBusy("Resetting…", async () => { await api("/ap
 
 async function upload(file) {
   await withBusy(`Processing ${file.name}…`, async () => {
-    const r = await api("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file });
+    const r = await api(`/api/upload?model=${model}&name=` + encodeURIComponent(file.name), { method: "POST", body: file });
     selected = r.run_id; toast(`${file.name}: ${LABEL[r.status]}`);
   });
 }

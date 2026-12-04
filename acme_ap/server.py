@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import uuid
@@ -23,7 +24,26 @@ MAX_UPLOAD = 5 * 1024 * 1024
 LOCK = threading.Lock()  # one invoice through the pipeline at a time: the ledger check must not race
 
 
-def make_handler(llm):
+class Models:
+    """Every model this server has a key for, created on first use, chosen per request from the UI."""
+
+    KEYS = {"grok": "XAI_API_KEY", "claude": "ANTHROPIC_API_KEY", "offline": None}
+
+    def __init__(self, default: str):
+        self.available = [m for m, key in self.KEYS.items() if key is None or os.environ.get(key)]
+        self.default = default if default in self.available else "offline"
+        self._cache: dict[str, object] = {}
+
+    def get(self, name: str | None):
+        name = name or self.default
+        if name not in self.available:
+            raise ValueError(f"Model '{name}' is not available on this server (no API key)")
+        if name not in self._cache:
+            self._cache[name] = get_llm(name)
+        return self._cache[name]
+
+
+def make_handler(models: Models):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):  # keep the terminal for pipeline output
             pass
@@ -53,7 +73,7 @@ def make_handler(llm):
                 self.wfile.write(html)
             elif url.path == "/api/state":
                 self._json({
-                    "model": llm.name if llm else "offline",
+                    "models": models.available, "default_model": models.default,
                     "samples": sorted(p.name for p in INVOICES.iterdir() if p.suffix in SUPPORTED),
                     "runs": db.list_runs(conn),
                     "paid_total": db.paid_total(conn),
@@ -75,13 +95,15 @@ def make_handler(llm):
             try:
                 conn = db.connect(DB_PATH)
                 if url.path == "/api/process":
-                    name = Path(json.loads(self._body())["file"]).name
+                    body = json.loads(self._body())
+                    name, llm = Path(body["file"]).name, models.get(body.get("model"))
                     if not (INVOICES / name).is_file():
                         raise ValueError(f"No sample file {name}")
                     with LOCK:
                         self._json(process(str(INVOICES / name), conn, llm).model_dump(mode="json"))
                 elif url.path == "/api/upload":
-                    name = Path(parse_qs(url.query).get("name", [""])[0]).name
+                    query = parse_qs(url.query)
+                    name, llm = Path(query.get("name", [""])[0]).name, models.get(query.get("model", [None])[0])
                     if Path(name).suffix.lower() not in SUPPORTED or not re.fullmatch(r"[\w.\- ]{1,120}", name):
                         raise ValueError(f"Unsupported file name. Allowed types: {', '.join(sorted(SUPPORTED))}")
                     UPLOADS.mkdir(exist_ok=True)
@@ -107,7 +129,8 @@ def make_handler(llm):
 
 
 def serve(port: int, model: str) -> None:
-    llm = get_llm(model)
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(llm))
-    print(f"Acme AP running on http://localhost:{port}  (model: {llm.name if llm else 'offline'})")
+    models = Models(model)
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(models))
+    print(f"Acme AP running on http://localhost:{port}  (models: {', '.join(models.available)}; "
+          f"default {models.default})")
     server.serve_forever()
