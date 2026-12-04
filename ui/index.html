@@ -406,6 +406,7 @@ async function load() {
   state = await api("/api/state");
   if (!model) chooseModel(state.default_model);
   if (!picked) pick(state.samples[0]);
+  if (!selected && state.runs.length) selected = state.runs[0].run_id;  // the intro is for an empty queue only
   render();
 }
 
