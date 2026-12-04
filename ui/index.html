@@ -765,7 +765,7 @@ function renderReference() {
 /* ---------- wiring ---------- */
 $("nav").onclick = (e) => {
   const a = e.target.closest("a"); if (!a) return;
-  document.documentElement.classList.remove("drawer");
+  setDrawer(false);
   if (a.dataset.src) { ui.suite = a.dataset.src; ui.picked = state.suites[ui.suite][0]; ui.view = "queue";
     toast(ui.suite === "samples" ? "Processing from the sample invoices" : "Processing from the attack invoices"); }
   else if (a.dataset.nav in FILTERS) { ui.view = "queue"; ui.filter = a.dataset.nav; }
@@ -773,7 +773,8 @@ $("nav").onclick = (e) => {
   if (ui.view === "queue" && !$("queue")) $("view").innerHTML = "";
   render();
 };
-const isDrawer = () => matchMedia("(max-width: 860px)").matches;
+const NARROW = matchMedia("(max-width: 860px)");
+const isDrawer = () => NARROW.matches;
 function setDrawer(open) { document.documentElement.classList.toggle("drawer", open); syncRailLabel(); }
 function syncRailLabel() {
   const label = isDrawer() ? "Close menu" : document.documentElement.dataset.rail === "open" ? "Collapse menu" : "Expand menu";
@@ -783,12 +784,12 @@ function syncRailLabel() {
 $("railtoggle").onclick = () => (isDrawer() ? setDrawer(false) : setRail(document.documentElement.dataset.rail === "open" ? "collapsed" : "open"));
 $("drawerclose").onclick = () => setDrawer(false);
 $("menubtn").onclick = () => (isDrawer() ? setDrawer(true) : $("railtoggle").click());
-matchMedia("(max-width: 860px)").addEventListener("change", () => { setDrawer(false); });
-$("scrim").onclick = () => document.documentElement.classList.remove("drawer");
+NARROW.addEventListener("change", () => { setDrawer(false); });
+$("scrim").onclick = () => setDrawer(false);
 POPS.slice(0, 5).forEach(([b, p]) => ($(b).onclick = (e) => { e.stopPropagation(); togglePop(b, p); }));
 document.querySelectorAll(".pop, #modelmenu").forEach((p) => p.addEventListener("click", (e) => e.stopPropagation()));
 document.addEventListener("click", () => closePops());
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePops(); document.documentElement.classList.remove("drawer"); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePops(); setDrawer(false); } });
 $("modelmenu").onclick = (e) => { e.stopPropagation(); const o = e.target.closest(".opt"); if (o) { chooseModel(o.dataset.m); closePops(); toast(`Model: ${MODEL_INFO[ui.model][0]}`); } };
 $("theme").onclick = (e) => { const b = e.target.closest("button[data-t]"); if (b) setTheme(b.dataset.t); };
 $("reset").onclick = async () => { closePops(); await api("/api/reset", { method: "POST" }); ui.selected = null; $("view").innerHTML = ""; await load(); toast("Demo reset"); };
