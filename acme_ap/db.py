@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import DB_PATH
+from .normalize import squash
 
 # Inventory from the case brief, plus catalog prices so price variance can be checked.
 INVENTORY = [
@@ -37,6 +38,7 @@ CREATE TABLE IF NOT EXISTS payments (
     amount REAL NOT NULL,
     currency TEXT NOT NULL,
     idempotency_key TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL,           -- pending (claimed, bank call in flight) | sent | failed
     run_id TEXT NOT NULL,
     paid_at TEXT NOT NULL
 );
@@ -74,25 +76,41 @@ def vendor_names(conn: sqlite3.Connection) -> list[str]:
     return [r["name"] for r in conn.execute("SELECT name FROM vendors WHERE status = 'approved'")]
 
 
-def payments_for(conn: sqlite3.Connection, invoice_key: str) -> list[sqlite3.Row]:
-    return list(conn.execute("SELECT * FROM payments WHERE invoice_key = ? ORDER BY id", (invoice_key,)))
+def payments_for(conn: sqlite3.Connection, invoice_key: str, vendor: str | None = None) -> list[sqlite3.Row]:
+    """Pending and sent payments against an invoice number, from this vendor when one is given."""
+    rows = conn.execute("SELECT * FROM payments WHERE invoice_key = ? AND status != 'failed' ORDER BY id",
+                        (invoice_key,))
+    return [r for r in rows if vendor is None or squash(r["vendor"]) == squash(vendor)]
 
 
 def vendor_history(conn: sqlite3.Connection, vendor: str) -> list[dict]:
     rows = conn.execute(
-        "SELECT invoice_key, amount, currency, paid_at FROM payments WHERE lower(vendor) = lower(?) ORDER BY id",
+        "SELECT invoice_key, amount, currency, status, paid_at FROM payments WHERE lower(vendor) = lower(?) ORDER BY id",
         (vendor,),
     )
     return [dict(r) for r in rows]
 
 
-def record_payment(conn: sqlite3.Connection, *, invoice_key: str, vendor: str, amount: float,
-                   currency: str, idempotency_key: str, run_id: str) -> None:
-    conn.execute(
-        "INSERT INTO payments (invoice_key, vendor, amount, currency, idempotency_key, run_id, paid_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (invoice_key, vendor, amount, currency, idempotency_key, run_id, now()),
-    )
+def claim_payment(conn: sqlite3.Connection, *, invoice_key: str, vendor: str, amount: float,
+                  currency: str, idempotency_key: str, run_id: str) -> None:
+    """Commit a 'pending' row BEFORE calling the bank. The UNIQUE key makes a second claim fail, in this
+    process or any other, so a retry after a crash can never send the money twice."""
+    with conn:
+        conn.execute(
+            "INSERT INTO payments (invoice_key, vendor, amount, currency, idempotency_key, status, run_id, paid_at) "
+            "VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)",
+            (invoice_key, vendor, amount, currency, idempotency_key, run_id, now()),
+        )
+
+
+def set_payment_status(conn: sqlite3.Connection, idempotency_key: str, status: str) -> None:
+    with conn:
+        conn.execute("UPDATE payments SET status = ? WHERE idempotency_key = ?", (status, idempotency_key))
+
+
+def paid_total(conn: sqlite3.Connection) -> float:
+    return conn.execute("SELECT coalesce(sum(amount), 0) FROM payments WHERE status = 'sent' AND currency = 'USD'"
+                        ).fetchone()[0]
 
 
 def save_run(conn: sqlite3.Connection, result) -> None:

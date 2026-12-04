@@ -133,6 +133,13 @@ def test_guardrail_overrides_model_approving_a_blocked_invoice(conn):
     assert decision.action == "reject"
 
 
+def test_guardrail_rejects_model_escalating_a_blocked_invoice(conn):
+    issues = [Issue(code="unknown_item", severity=Severity.block, message="WidgetC not stocked")]
+    llm = FakeLLM(Decision(action="escalate", reasoning="maybe a new SKU"), Critique(agrees=True))
+    decision, _ = approval.approve(_inv(), issues, conn, llm, noop)
+    assert decision.action == "reject"
+
+
 def test_guardrail_escalates_model_approving_an_unknown_vendor(conn):
     issues = [Issue(code="unknown_vendor", severity=Severity.review, message="not on file")]
     llm = FakeLLM(Decision(action="approve", reasoning="fine"), Critique(agrees=True))
@@ -179,10 +186,76 @@ def test_payment_is_idempotent(conn):
 
 
 def test_person_can_approve_an_escalated_invoice(conn):
-    r = process(str(INVOICES / "invoice_1014.xml"), conn, None)
+    r = process(str(INVOICES / "invoice_1010.txt"), conn, None)
     assert r.status == Status.needs_review
-    done = resolve_review(r.run_id, "approve", "FX rate confirmed by treasury", conn)
-    assert done.status == Status.paid and db.payments_for(conn, "INV-1014")
+    done = resolve_review(r.run_id, "approve", "Rush pricing confirmed with purchasing", conn)
+    assert done.status == Status.paid and done.payment["amount"] == 7185
+
+
+def test_approving_a_revision_pays_only_the_difference(conn):
+    process(str(INVOICES / "invoice_1004.json"), conn, None)
+    r = process(str(INVOICES / "invoice_1004_revised.json"), conn, None)
+    done = resolve_review(r.run_id, "approve", "PO amendment confirmed", conn)
+    paid = [p["amount"] for p in db.payments_for(conn, "INV-1004", "Precision Parts Ltd.")]
+    assert done.payment["amount"] == 4050 and sum(paid) == 5940
+
+
+def test_foreign_currency_cannot_be_paid_through_the_usd_rail(conn):
+    r = process(str(INVOICES / "invoice_1014.xml"), conn, None)
+    with pytest.raises(ValueError, match="USD-only"):
+        resolve_review(r.run_id, "approve", "FX confirmed", conn)
+    assert not db.payments_for(conn, "INV-1014")
+
+
+def _write(tmp_path, name, text):
+    p = tmp_path / name
+    p.write_text(text)
+    return str(p)
+
+
+def test_currency_in_free_text_is_read(conn, tmp_path):
+    path = _write(tmp_path, "eur.txt", "Invoice: INV-99\nVendor: Widgets Inc.\nDue Date: 2026-12-31\n"
+                                       "Currency: EUR\nWidgetA 1 250\nTotal: 250\n")
+    r = process(path, conn, None)
+    assert r.invoice.currency == "EUR" and r.status == Status.needs_review
+
+
+def test_negative_price_line_is_read_not_dropped(conn, tmp_path):
+    path = _write(tmp_path, "neg.txt", "Invoice: INV-98\nVendor: Widgets Inc.\nDue Date: 2026-12-31\n"
+                                       "WidgetA 1 250\nWidgetB qty: 1 unit price: -500\nTotal: -250\n")
+    r = process(path, conn, None)
+    assert "nonpositive_price" in {i.code for i in r.issues} and r.status == Status.rejected
+
+
+def test_line_the_parser_cannot_read_is_flagged(conn, tmp_path):
+    path = _write(tmp_path, "odd.txt", "Invoice: INV-97\nVendor: Widgets Inc.\nDue Date: 2026-12-31\n"
+                                       "WidgetA 1 250\nConsulting services 3 hrs @ 150/hr\nTotal: 250\n")
+    r = process(path, conn, None)
+    assert "unread_line" in {i.code for i in r.issues} and r.status != Status.paid
+
+
+def test_same_invoice_number_from_another_vendor_is_not_a_duplicate(conn):
+    db.claim_payment(conn, invoice_key="INV-1001", vendor="Someone Else Ltd.", amount=5000, currency="USD",
+                     idempotency_key="other", run_id="x")
+    r = process(str(INVOICES / "invoice_1001.txt"), conn, None)
+    assert r.status == Status.paid
+
+
+def test_distinct_invoice_numbers_stay_distinct():
+    from acme_ap.normalize import invoice_key
+    assert invoice_key("INV 1012") == invoice_key("1012") == invoice_key("inv#1012") == "INV-1012"
+    assert invoice_key("INV-2025-001") != invoice_key("INV-2026-001")
+
+
+def test_payment_claim_survives_a_crash_after_the_bank_call(conn, monkeypatch):
+    from acme_ap.agents import payment as pmod
+    calls = []
+    monkeypatch.setattr(pmod, "mock_payment", lambda v, a: calls.append(a) or {"status": "success"})
+    monkeypatch.setattr(pmod.db, "set_payment_status", lambda *a: (_ for _ in ()).throw(RuntimeError("crash")))
+    with pytest.raises(RuntimeError):
+        pay(_inv(), "r1", conn, noop)
+    monkeypatch.undo()
+    assert pay(_inv(), "r2", conn, noop)["status"] == "skipped_duplicate" and len(calls) == 1
 
 
 def test_rejected_invoice_cannot_be_reopened_and_paid(conn):

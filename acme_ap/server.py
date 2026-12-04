@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -13,10 +14,10 @@ from . import db
 from .config import DB_PATH, ROOT
 from .graph import process, resolve_review
 from .llm import get_llm
-from .loaders import SUPPORTED
+from .loaders import SUPPORTED, load
 
-INVOICES = ROOT / "data/invoices"
-UPLOADS = ROOT / "uploads"
+INVOICES = (ROOT / "data/invoices").resolve()
+UPLOADS = (ROOT / "uploads").resolve()
 UI = ROOT / "ui/index.html"
 MAX_UPLOAD = 5 * 1024 * 1024
 LOCK = threading.Lock()  # one invoice through the pipeline at a time: the ledger check must not race
@@ -55,15 +56,17 @@ def make_handler(llm):
                     "model": llm.name if llm else "offline",
                     "samples": sorted(p.name for p in INVOICES.iterdir() if p.suffix in SUPPORTED),
                     "runs": db.list_runs(conn),
-                    "paid_total": conn.execute("SELECT coalesce(sum(amount),0) FROM payments").fetchone()[0],
+                    "paid_total": db.paid_total(conn),
                 })
             elif url.path == "/api/source":
-                name = Path(parse_qs(url.query).get("file", [""])[0]).name
-                path = next((d / name for d in (INVOICES, UPLOADS) if (d / name).is_file()), None)
-                if path is None or path.suffix == ".pdf":
+                run = db.get_run(conn, parse_qs(url.query).get("run", [""])[0])
+                path = Path(run["source_file"]).resolve() if run else None
+                if (path is None or path.parent not in (INVOICES, UPLOADS) or not path.is_file()
+                        or path.suffix.lower() not in SUPPORTED):
                     self._json({"text": None})
                 else:
-                    self._json({"text": path.read_text(errors="replace")[:20000]})
+                    doc = load(path)  # PDFs come back as the text layer the agents read
+                    self._json({"text": doc.text[:20000], "pdf": path.suffix == ".pdf"})
             else:
                 self._json({"error": "not found"}, 404)
 
@@ -82,9 +85,10 @@ def make_handler(llm):
                     if Path(name).suffix.lower() not in SUPPORTED or not re.fullmatch(r"[\w.\- ]{1,120}", name):
                         raise ValueError(f"Unsupported file name. Allowed types: {', '.join(sorted(SUPPORTED))}")
                     UPLOADS.mkdir(exist_ok=True)
-                    (UPLOADS / name).write_bytes(self._body())
+                    stored = UPLOADS / f"{uuid.uuid4().hex[:8]}-{name}"  # never overwrite evidence of an earlier run
+                    stored.write_bytes(self._body())
                     with LOCK:
-                        self._json(process(str(UPLOADS / name), conn, llm).model_dump(mode="json"))
+                        self._json(process(str(stored), conn, llm).model_dump(mode="json"))
                 elif url.path == "/api/resolve":
                     body = json.loads(self._body())
                     with LOCK:
@@ -96,7 +100,7 @@ def make_handler(llm):
                     self._json({"ok": True})
                 else:
                     self._json({"error": "not found"}, 404)
-            except ValueError as exc:
+            except (ValueError, KeyError, json.JSONDecodeError) as exc:
                 self._json({"error": str(exc)}, 400)
 
     return Handler

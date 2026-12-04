@@ -97,8 +97,8 @@
 
 <section class="kpis">
   <div class="kpi"><b id="k-total">0</b><span>Invoices processed</span></div>
-  <div class="kpi"><b id="k-paid">$0</b><span>Paid automatically or approved</span></div>
-  <div class="kpi"><b id="k-rej">0</b><span>Rejected, vendor notified</span></div>
+  <div class="kpi"><b id="k-paid">$0</b><span>Paid (USD), by agents or a person</span></div>
+  <div class="kpi"><b id="k-rej">0</b><span>Rejected, reason logged</span></div>
   <div class="kpi"><b id="k-rev">0</b><span>Waiting for a person</span></div>
   <div class="kpi"><b id="k-time">–</b><span>Median time per invoice</span></div>
 </section>
@@ -135,7 +135,11 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const money = (n, cur = "USD") => n == null ? "–" : new Intl.NumberFormat("en-US", { style: "currency", currency: cur }).format(n);
+const money = (n, cur = "USD") => {
+  if (n == null) return "–";
+  try { return new Intl.NumberFormat("en-US", { style: "currency", currency: cur }).format(n); }
+  catch { return `${esc(cur)} ${Number(n).toFixed(2)}`; }  // a bad currency code must not break the list
+};
 const LABEL = { paid: "Paid", rejected: "Rejected", needs_review: "Needs review", failed: "Failed" };
 let state = { runs: [] }, selected = null, filter = "all", busy = false;
 
@@ -196,7 +200,10 @@ function showDetail(r) {
       </div><div class="amount">${money(inv.total, cur)}</div></div>
     ${r.status === "needs_review" ? `<div class="reviewbox"><b>Your decision.</b> The agents escalated this invoice. Read the findings and the reasoning below.
       <textarea id="note" placeholder="Note for the audit trail (required), e.g. 'Confirmed rush pricing with purchasing'"></textarea>
-      <div class="row"><button class="good" data-act="approve">Approve and pay ${money(inv.total, cur)}</button><button class="bad" data-act="reject">Reject</button></div></div>` : ""}
+      <div class="row">${cur === "USD"
+        ? `<button class="good" data-act="approve">${r.issues.some((i) => i.code === "revision_of_paid") ? "Approve and pay the difference" : "Approve and pay " + money(inv.total, cur)}</button>`
+        : `<span>The payment API is USD-only: settle through treasury, then reject here with a note.</span>`}
+        <button class="bad" data-act="reject">Reject</button></div></div>` : ""}
     ${d ? `<h3>Decision</h3><div class="decision ${d.action}"><b>${d.action === "approve" ? "Approved" : d.action === "reject" ? "Rejected" : "Escalated to a person"}</b>
       ${d.policy_rules.map((p) => `<span class="chip">${esc(p)}</span>`).join("")}
       ${r.critique_rounds ? `<span class="chip">${r.critique_rounds} critique round${r.critique_rounds > 1 ? "s" : ""}</span>` : ""}
@@ -211,8 +218,9 @@ function showDetail(r) {
         <p class="sub" style="color:var(--muted);font-size:12px">${esc(r.model)} · ${r.llm_calls} model calls · ${(r.duration_ms / 1000).toFixed(1)} s · run ${esc(r.run_id)}</p></div>
     </div>
     <h3>Original document</h3><pre id="src">Loading…</pre>`;
-  api("/api/source?file=" + encodeURIComponent(r.source_file.split("/").pop()))
-    .then((s) => { const el = $("src"); if (el) el.textContent = s.text ?? "PDF: text was extracted with pdfplumber (see trace)."; });
+  api("/api/source?run=" + encodeURIComponent(r.run_id))
+    .then((s) => { const el = $("src"); if (el) el.textContent = s.text == null ? "Original file not available."
+      : (s.pdf ? "[Text layer of the PDF, as the agents read it]\n\n" : "") + s.text; });
 }
 
 async function runFile(name) {

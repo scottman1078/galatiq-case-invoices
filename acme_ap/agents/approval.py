@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from .. import db
@@ -98,11 +99,13 @@ def rule_decision(issues: list[Issue]) -> Decision:
 
 
 def guardrail(decision: Decision, issues: list[Issue]) -> tuple[Decision, str | None]:
+    if any(i.severity == Severity.block for i in issues) and decision.action != "reject":
+        # A person cannot approve past a block either, so escalating one only parks it in the queue.
+        fixed = rule_decision(issues)
+        return (fixed.model_copy(update={"reasoning": fixed.reasoning + f" [Model said: {decision.reasoning}]"}),
+                f"Model chose {decision.action} on an invoice with blocking findings; overridden to reject (P1)")
     if decision.action != "approve":
         return decision, None
-    if any(i.severity == Severity.block for i in issues):
-        fixed = rule_decision(issues)
-        return fixed, "Model approved an invoice with blocking findings; overridden to reject (P1)"
     forced = sorted({i.code for i in issues} & MUST_ESCALATE)
     if forced:
         return (Decision(action="escalate", policy_rules=["P3", "P4", "P7"],
@@ -118,14 +121,28 @@ def approve(inv: Invoice, issues: list[Issue], conn: sqlite3.Connection, llm, lo
         return decision, 0
 
     tools, brief = _tools(conn), _brief(inv, issues)
+    seen = start = len(llm.usage.tool_calls)
+
+    def evidence() -> str:
+        calls = llm.usage.tool_calls[start:]
+        return "\n".join(f"- {c['tool']}({json.dumps(c['args'])}) -> {json.dumps(c['result'], default=str)}"
+                         for c in calls) or "- none"
+
+    def log_tool_calls():
+        nonlocal seen
+        for call in llm.usage.tool_calls[seen:]:
+            log("tool", f"{call['tool']}({', '.join(map(str, call['args'].values()))})", call)
+        seen = len(llm.usage.tool_calls)
+
     try:
         decision = llm.tool_loop(VP_SYSTEM, brief, tools, Decision)
+        log_tool_calls()
         log("approval", f"VP agent: {decision.action}. {decision.reasoning}")
         rounds = 0
         if needs_critique(inv, issues):
             for rounds in range(1, MAX_CRITIQUE_ROUNDS + 1):
-                crit = llm.structured(CRITIC_SYSTEM, f"{brief}\n\nDECISION UNDER REVIEW:\n{decision.model_dump_json()}",
-                                      Critique)
+                crit = llm.structured(CRITIC_SYSTEM, f"{brief}\n\nTOOL RESULTS THE VP AGENT SAW:\n{evidence()}"
+                                      f"\n\nDECISION UNDER REVIEW:\n{decision.model_dump_json()}", Critique)
                 if crit.agrees:
                     log("approval", f"Critic round {rounds}: agrees")
                     break
@@ -138,6 +155,7 @@ def approve(inv: Invoice, issues: list[Issue], conn: sqlite3.Connection, llm, lo
                 decision = llm.tool_loop(VP_SYSTEM, brief + "\n\nAn auditor reviewed your previous decision ("
                                          f"{decision.action}) and objected:\n- " + "\n- ".join(crit.problems) +
                                          "\nReconsider and submit a revised decision.", tools, Decision)
+                log_tool_calls()
                 log("approval", f"VP agent revised: {decision.action}. {decision.reasoning}")
         else:
             log("approval", "No findings and under threshold: critique skipped")

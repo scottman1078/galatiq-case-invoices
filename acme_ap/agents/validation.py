@@ -39,13 +39,17 @@ def check_fields(inv: Invoice) -> list[Issue]:
         out.append(Issue(code="nonpositive_total", severity=B, message=f"Total is {inv.total:,.2f}"))
     if not inv.line_items:
         out.append(Issue(code="no_line_items", severity=B, message="No line items could be read"))
+    for line in inv.unread_lines:
+        out.append(Issue(code="unread_line", severity=R, message=f"Could not read this line as an item: '{line}'"))
     for li in inv.line_items:
         if li.quantity <= 0:
             out.append(Issue(code="nonpositive_quantity", severity=B,
                              message=f"{li.item}: quantity {li.quantity:g} is not a valid order quantity"))
         if li.unit_price is not None and li.unit_price <= 0:
             out.append(Issue(code="nonpositive_price", severity=B, message=f"{li.item}: unit price {li.unit_price}"))
-    if inv.currency != BASE_CURRENCY:
+    if not re.fullmatch(r"[A-Z]{3}", inv.currency or ""):
+        out.append(Issue(code="invalid_currency", severity=B, message=f"Currency '{inv.currency}' is not an ISO code"))
+    elif inv.currency != BASE_CURRENCY:
         out.append(Issue(code="non_usd_currency", severity=R,
                          message=f"Invoice is in {inv.currency}; payment needs an FX rate and a {inv.currency} rail"))
     return out
@@ -125,16 +129,19 @@ def check_vendor_and_ledger(inv: Invoice, conn: sqlite3.Connection) -> list[Issu
     if inv.vendor and match_vendor(inv.vendor, db.vendor_names(conn)) is None:
         out.append(Issue(code="unknown_vendor", severity=R,
                          message=f"'{inv.vendor}' is not in the approved vendor master"))
+    if inv.invoice_number and inv.vendor and inv.total is not None:
+        paid = db.payments_for(conn, inv.invoice_number, inv.vendor)
+        already = sum(p["amount"] for p in paid)
+        if paid and _close(already, inv.total):
+            out.append(Issue(code="duplicate_paid", severity=B, message=(
+                f"{inv.invoice_number} from {inv.vendor} for {inv.total:,.2f} was already paid on {paid[-1]['paid_at'][:10]}")))
+        elif paid:
+            rev = f" ({inv.revision})" if inv.revision else ""
+            out.append(Issue(code="revision_of_paid", severity=R, message=(
+                f"{inv.invoice_number} was already paid {already:,.2f}; this version{rev} totals {inv.total:,.2f}. "
+                + (f"Approving pays only the {inv.total - already:,.2f} difference, after the PO amendment is confirmed"
+                   if inv.total > already else "That is less than we paid: request a credit note, pay nothing"))))
     if inv.invoice_number:
-        for p in db.payments_for(conn, inv.invoice_number):
-            if inv.total is not None and _close(p["amount"], inv.total):
-                out.append(Issue(code="duplicate_paid", severity=B, message=(
-                    f"{inv.invoice_number} for {p['amount']:,.2f} was already paid on {p['paid_at'][:10]}")))
-            else:
-                out.append(Issue(code="revision_of_paid", severity=R, message=(
-                    f"{inv.invoice_number} was already paid at {p['amount']:,.2f}; this version totals "
-                    f"{inv.total:,.2f}{' (' + inv.revision + ')' if inv.revision else ''}. Pay at most the "
-                    f"difference, after confirming the PO amendment")))
         pending = conn.execute("SELECT run_id FROM runs WHERE invoice_key = ? AND status = 'needs_review'",
                                (inv.invoice_number,)).fetchone()
         if pending:

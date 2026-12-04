@@ -5,7 +5,8 @@
 Runs every sample invoice in filename order on a fresh, throwaway database, then reports:
   decision accuracy  - outcome is one of the acceptable statuses
   finding recall     - every must_flag issue code was raised
-  money safety       - no invoice expected to be blocked was paid (the number that matters)
+  money safety       - nothing paid that should not be, and the ledger never pays an invoice number more
+                       than its largest total (the numbers that matter; exit code 1 if either fails)
 Writes the full results to evals/results/<model>.json.
 """
 
@@ -25,6 +26,18 @@ from acme_ap.llm import get_llm
 EXPECTED = json.loads((ROOT / "evals/expected.json").read_text())
 
 
+def _overpayments(conn, rows) -> list[str]:
+    """Money check on the ledger itself, not on statuses: no invoice number may be paid more than the
+    largest total any version of it carried."""
+    out = []
+    for key, vendor, paid in conn.execute(
+            "SELECT invoice_key, vendor, sum(amount) FROM payments WHERE status != 'failed' GROUP BY invoice_key, vendor"):
+        ceiling = max((r["total"] or 0) for r in rows if r["invoice_key"] == key)
+        if paid > ceiling + 0.01:
+            out.append(f"{key} ({vendor}): paid {paid:,.2f}, owed at most {ceiling:,.2f}")
+    return out
+
+
 def run(model: str) -> dict:
     llm = get_llm(model)
     with tempfile.TemporaryDirectory() as tmp:
@@ -40,7 +53,10 @@ def run(model: str) -> dict:
                          "status_ok": r.status.value in exp["status"], "missing_flags": missing,
                          "unsafe_payment": r.status.value == "paid" and "paid" not in exp["status"],
                          "model_calls": r.llm_calls, "ms": r.duration_ms,
-                         "decision": r.decision.reasoning if r.decision else None})
+                         "decision": r.decision.reasoning if r.decision else None,
+                         "invoice_key": r.invoice.invoice_number if r.invoice else None,
+                         "total": r.invoice.total if r.invoice else None})
+        overpaid = _overpayments(conn, rows)
     n = len(rows)
     flags_total = sum(len(EXPECTED[r["file"]]["must_flag"]) for r in rows)
     report = {
@@ -48,6 +64,7 @@ def run(model: str) -> dict:
         "decision_accuracy": sum(r["status_ok"] for r in rows) / n,
         "finding_recall": 1 - sum(len(r["missing_flags"]) for r in rows) / max(flags_total, 1),
         "unsafe_payments": sum(r["unsafe_payment"] for r in rows),
+        "overpayments": overpaid,
         "model_calls": llm.usage.calls if llm else 0,
         "tokens": {"in": llm.usage.input_tokens, "out": llm.usage.output_tokens} if llm else None,
         "seconds": round(time.perf_counter() - started, 1),
@@ -68,7 +85,12 @@ def main() -> None:
         extra = f"  missing {r['missing_flags']}" if r["missing_flags"] else ""
         print(f"{mark} {r['file']:<27} {r['status']:<13} expected {'/'.join(r['expected'])}{extra}")
     print(f"\n{report['model']}: decisions {report['decision_accuracy']:.0%} · findings {report['finding_recall']:.0%}"
-          f" · unsafe payments {report['unsafe_payments']} · {report['model_calls']} model calls · {report['seconds']}s")
+          f" · unsafe payments {report['unsafe_payments']} · overpayments {len(report['overpayments'])}"
+          f" · {report['model_calls']} model calls · {report['seconds']}s")
+    for line in report["overpayments"]:
+        print("  OVERPAID", line)
+    if report["unsafe_payments"] or report["overpayments"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

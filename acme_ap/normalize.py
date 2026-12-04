@@ -49,11 +49,13 @@ def iso_or_raw(value: str | None) -> str | None:
 
 
 def invoice_key(number: str | None) -> str | None:
-    """'INV 1012', 'Inv # 1012', '1012', 'INV-1012' -> 'INV-1012'."""
-    if not number:
+    """'INV 1012', 'INV#1012', '1012', 'inv-1012' -> 'INV-1012'. 'INV-2025-001' stays 'INV-2025-001':
+    only spacing, case and a bare number are normalised, so distinct invoices never collapse together."""
+    if not number or not number.strip():
         return None
-    digits = re.findall(r"\d+", fix_ocr_digits(number))
-    return f"INV-{digits[-1]}" if digits else number.strip().upper()
+    key = re.sub(r"[\s#_]+", "-", fix_ocr_digits(number).strip().upper()).strip("-")
+    key = re.sub(r"-{2,}", "-", key)
+    return f"INV-{key}" if key.isdigit() else key
 
 
 def squash(name: str) -> str:

@@ -31,6 +31,8 @@ class Invoice(BaseModel):
     total: float | None = Field(default=None, description="Total amount due as printed")
     payment_terms: str | None = None
     notes: str | None = Field(default=None, description="Free-text notes or instructions on the invoice, verbatim")
+    unread_lines: list[str] = Field(default_factory=list,
+                                    description="Lines that look like charges but could not be read as line items")
 
 
 class Severity(str, Enum):

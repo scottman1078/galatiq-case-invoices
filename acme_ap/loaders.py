@@ -101,7 +101,7 @@ def _from_key_value_csv(rows: list[list[str]]) -> Invoice:
     return Invoice(
         invoice_number=fields.get("invoice_number"), vendor=fields.get("vendor") or None,
         invoice_date=iso_or_raw(fields.get("date")), due_date=iso_or_raw(fields.get("due_date")),
-        line_items=items, subtotal=money(fields.get("subtotal")), tax_amount=money(fields.get("tax")),
+        currency=fields.get("currency") or "USD", line_items=items, subtotal=money(fields.get("subtotal")), tax_amount=money(fields.get("tax")),
         total=money(fields.get("total")), payment_terms=fields.get("payment_terms"),
     )
 
@@ -125,7 +125,7 @@ def _from_table_csv(header: list[str], rows: list[list[str]]) -> Invoice:
     return Invoice(
         invoice_number=first[col["invoice number"]], vendor=first[col["vendor"]] or None,
         invoice_date=iso_or_raw(first[col["date"]]), due_date=iso_or_raw(first[col["due date"]]),
-        line_items=items, subtotal=totals.get("subtotal:"), tax_amount=tax, total=totals.get("total:"),
+        currency=first[col["currency"]].strip() if "currency" in col else "USD", line_items=items, subtotal=totals.get("subtotal:"), tax_amount=tax, total=totals.get("total:"),
     )
 
 

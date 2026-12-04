@@ -18,6 +18,7 @@ from langgraph.graph import END, START, StateGraph
 from . import db
 from .agents import approval, ingestion, payment, validation
 from .loaders import load
+from .config import BASE_CURRENCY
 from .schemas import Decision, Invoice, Issue, RunResult, Severity, Status, TraceEvent
 
 
@@ -128,17 +129,27 @@ def resolve_review(run_id: str, action: str, note: str, conn: sqlite3.Connection
     result = RunResult.model_validate(data)
     if result.status != Status.needs_review:
         raise ValueError(f"Run {run_id} is {result.status.value}, not waiting for review")
-    if action == "approve" and any(i.severity == Severity.block for i in result.issues):
-        raise ValueError("Blocking findings cannot be approved by override; reject and request a corrected invoice")
+    inv = result.invoice
+    amount = inv.total
+    if action == "approve":
+        if any(i.severity == Severity.block for i in result.issues):
+            raise ValueError("Blocking findings cannot be approved by override; reject and request a corrected invoice")
+        if inv.currency != BASE_CURRENCY:
+            raise ValueError(f"The payment API is {BASE_CURRENCY}-only. Settle this {inv.currency} invoice through "
+                             "treasury, then reject it here with a note so it leaves the queue")
+        already = sum(p["amount"] for p in db.payments_for(conn, inv.invoice_number, inv.vendor))
+        amount = round(inv.total - already, 2)
+        if amount <= 0:
+            raise ValueError(f"{inv.invoice_number} is already paid {already:,.2f}; nothing further is owed")
     log = Recorder(run_id, None)
     log("review", f"Person decided: {action}. {note}".strip())
     decision = Decision(action="approve" if action == "approve" else "reject", reasoning=note or "Decided by reviewer",
                         policy_rules=["P7"])
     with conn:
         if action == "approve":
-            result.payment, result.status = payment.pay(result.invoice, run_id, conn, log), Status.paid
+            result.payment, result.status = payment.pay(inv, run_id, conn, log, amount=amount), Status.paid
         else:
-            result.payment, result.status = payment.reject(result.invoice, decision, log), Status.rejected
+            result.payment, result.status = payment.reject(inv, decision, log), Status.rejected
         result.decision = decision
         result.trace += log.events
         db.save_run(conn, result)

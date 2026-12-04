@@ -20,6 +20,7 @@ LABELS = {
     "invoice_date": r"^\s*(?:date|dt)\s*:\s*(.+)$",
     "payment_terms": r"^\s*(?:payment\s*terms|pymnt\s*terms|terms)\s*:\s*(.+)$",
     "notes": r"^\s*notes?\s*:\s*(.+)$",
+    "currency": r"^\s*currency\s*:\s*([A-Za-z]{3})\b",
 }
 AMOUNTS = {
     "subtotal": r"sub\s*total\s*:?\s*(" + NUM + ")",
@@ -32,13 +33,14 @@ AMOUNTS = {
 LINE = re.compile(
     r"^\s*-?\s*(?P<item>[A-Za-z][A-Za-z0-9 ]*?(?:\s*\([^)]*\))?)\s+"
     r"(?:qty:?\s*|x(?=\d))?(?P<qty>-?\d+(?:\.\d+)?)\s+"
-    r"(?:unit\s*price:?\s*|@\s*)?(?P<price>\$?\s?[\d,]+(?:\.\d+)?)"
+    r"(?:unit\s*price:?\s*|@\s*)?(?P<price>-?\$?\s?-?[\d,]+(?:\.\d+)?)"
     r"(?:\s*(?:ea|each))?(?:\s+(?P<amount>\$?[\d,]+(?:\.\d+)?))?(?:\s+(?P<trail>[A-Za-z][A-Za-z ]*))?\s*$",
     re.IGNORECASE,
 )
 # PDFs flatten two columns onto one line ("Vendor: Atlas ...   Due: 2026-03-24"); split before each label.
 SEGMENT = re.compile(r"(?<!due)\s+(?=(?:invoice|vendor|date|due(?:\s*date)?|terms)\s*:)", re.IGNORECASE)
-NOT_ITEMS = re.compile(r"total|tax|shipping|amount|terms|date|invoice|ext\b", re.IGNORECASE)
+SYMBOLS = {"€": "EUR", "£": "GBP"}
+NOT_ITEMS = re.compile(r"total|tax|shipping|amount|terms|date|invoice|\binv\b|ext\b", re.IGNORECASE)
 
 
 def parse_text(text: str) -> Invoice:
@@ -57,11 +59,14 @@ def parse_text(text: str) -> Invoice:
         found = re.findall(pattern, body, re.IGNORECASE)
         if found:
             amounts[key] = money(found[-1])  # the last match is the summary line, not a column header
-    items = []
+    items, unread = [], []
     for line in lines:
         if NOT_ITEMS.search(line):
             continue
         m = LINE.match(line)
+        if not m and re.match(r"^\s*-?\s*[A-Za-z]", line) and len(re.findall(r"\d", line)) >= 2 \
+                and ":" not in line.split()[0]:
+            unread.append(line.strip())
         if m:
             note = re.search(r"\(([^)]*)\)", m["item"])
             note = note.group(1) if note else m["trail"]
@@ -72,6 +77,7 @@ def parse_text(text: str) -> Invoice:
                 note=note,
             ))
     vendor = fields.get("vendor")
+    currency = (fields.get("currency") or next((c for s, c in SYMBOLS.items() if s in text), "USD")).upper()
     return Invoice(
         invoice_number=fields.get("invoice_number"),
         vendor=vendor,
@@ -80,5 +86,7 @@ def parse_text(text: str) -> Invoice:
         line_items=items,
         payment_terms=fields.get("payment_terms"),
         notes=fields.get("notes"),
+        currency=currency,
+        unread_lines=unread,
         **amounts,
     )

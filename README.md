@@ -2,7 +2,7 @@
 
 A working prototype for the [Galatiq invoice case](CASE.md). Invoices come in as PDF, TXT, JSON, CSV or
 XML. Agents read them, check them against inventory, the vendor master and the payment ledger, decide
-with a second agent auditing that decision, and pay each one exactly once. Anything the system is not
+with a second agent auditing that decision, and pay each one at most once. Anything the system is not
 sure about goes to a person, in a web UI, with the evidence laid out.
 
 ```bash
@@ -10,7 +10,7 @@ python -m venv .venv && source .venv/bin/activate && pip install -r requirements
 python main.py --all --model offline        # all 20 sample files, no API key needed, under a second
 python main.py --invoice_path=data/invoices/invoice_1003.txt --model grok   # needs XAI_API_KEY
 python main.py --serve                       # web UI on http://localhost:8000
-python -m pytest                             # 18 tests, offline
+python -m pytest                             # 27 tests, offline
 python -m evals.run --model grok             # scores the system against expected outcomes
 ```
 
@@ -21,7 +21,7 @@ Run against all 20 files in filename order (the order matters: three invoices ar
 | Outcome | Invoices | Why |
 |---|---|---|
 | **Paid** (5) | 1001, 1004, 1006, 1011, 1015 | Every check passed |
-| **Rejected** (10) | 1002, 1003, 1005, 1007, 1008, 1009, 1013 (both copies), 1016, 1011 second copy | Blocking findings; vendor asked for a corrected invoice |
+| **Rejected** (10) | 1002, 1003, 1005, 1007, 1008, 1009, 1013 (both copies), 1016, 1011 second copy | Blocking findings; the reason is logged for the vendor |
 | **Needs a person** (5) | 1004 revised, 1010, 1012 (both copies), 1014 | Judgment calls the system should not make alone |
 
 Things worth calling out, because they are not in the brief's table:
@@ -29,8 +29,8 @@ Things worth calling out, because they are not in the brief's table:
 - **Two invoices don't add up.** INV-1007's total is $110 less than its own subtotal plus tax, and INV-1013's is
   $50 more. Both would have been paid at the printed total by a clerk working from the bottom line.
 - **Three invoices arrive twice** (1011 as TXT and PDF, 1012 as TXT and PDF, 1013 as JSON and PDF). INV-1011
-  is paid once; the second copy is rejected as a duplicate. The ledger also enforces an idempotency key, so
-  even a bug upstream cannot pay twice.
+  is paid once; the second copy is rejected as a duplicate. Separately, the ledger claims an idempotency key
+  before the bank call, so a retry or a second process cannot send the same payment twice.
 - **INV-1004 comes back revised** with an extra $4,050 of goods after the original was paid. It goes to a
   person with the note "pay at most the difference, after confirming the PO amendment".
 - **INV-1012's vendor says it changed its name** ("QuickShip Distributers, formerly FastShip Ltd."), and its
@@ -79,18 +79,24 @@ policy (`config.py`, rules P1 to P7), and can call tools (`lookup_inventory`, `v
 objections go back to the VP agent for a revised decision. If they still disagree after two rounds, the
 invoice goes to a person. The critique runs whenever there is risk (any finding, or a total within 5% of
 or over $10k); a clean $2,750 invoice skips it, so model calls are spent where the risk is.
-**Guardrails in code** run last: a model can never approve an invoice with a blocking finding, an unknown
+**Guardrails in code** run last: an invoice with a blocking finding is always rejected (a model can neither
+approve nor park it in the review queue), and a model can never approve an unknown
 vendor, pressure language, a revision of a paid invoice, or a foreign currency, however good its reasoning
 sounds. Overrides are logged.
 
-**4. Payment** (`agents/payment.py`). Calls the brief's `mock_payment(vendor, amount)` unchanged, once,
-behind an idempotency key (invoice number, vendor, amount, currency) stored in the ledger. Rejections are
-stored with their reasoning.
+**4. Payment** (`agents/payment.py`). Calls the brief's `mock_payment(vendor, amount)` unchanged. Before the
+call, it commits a `pending` row keyed on invoice number, vendor, amount and currency; the unique key makes a
+second claim fail in any process. After the call the row is marked `sent`. If the process dies in between,
+the row stays `pending` and is never re-sent: at most once, with pending rows left to reconcile against the
+bank statement. The mock API takes no currency, so non-USD invoices are never paid through it, by the
+agents or by a person. Rejections are stored with their reasoning; sending them to the vendor is not built.
 
 **Human in the loop.** Escalated invoices wait in the UI's review queue with the findings, the agents'
-reasoning, the line items, the trace and the original document side by side. A person approves or rejects
-with a note for the audit trail (`python main.py --resolve RUN_ID --action approve --note "..."` from the
-CLI). A person cannot approve past a blocking finding either: that needs a corrected invoice.
+reasoning, every tool call the VP agent made, the line items, the trace and the document text the agents
+read (for PDFs, the extracted text layer). A person approves or rejects with a note for the audit trail
+(`python main.py --resolve RUN_ID --action approve --note "..."` from the CLI). Approving a revision of a
+paid invoice pays only the difference. A person cannot approve past a blocking finding either: that needs a
+corrected invoice.
 
 ## Models
 
@@ -98,27 +104,33 @@ CLI). A person cannot approve past a blocking finding either: that needs a corre
 Agents call one interface (`acme_ap/llm.py`) with two methods, `structured()` and `tool_loop()`, so the
 model is a setting, not a rewrite. Offline mode runs every agent's rule-based path. It exists so the
 system runs and the tests pass with no key and no network, and because it is the fallback when a model
-call fails in production.
+call fails in production. It is a deterministic pipeline, not an agentic one: the tool use, critique loop
+and self-correction only run with a model. The tests exercise that logic with a scripted fake model; the
+provider adapters themselves (`Grok`, `Claude` in `llm.py`) are only exercised by live runs.
 
 ## Evals
 
-`python -m evals.run --model <name>` runs all 20 files on a throwaway database and scores three things
-against `evals/expected.json`: decision accuracy, finding recall (did it raise every issue it must), and
-**unsafe payments** (anything paid that should not have been). The last is the number that matters.
+`python -m evals.run --model <name>` runs all 20 files on a throwaway database and scores them against
+`evals/expected.json`: decision accuracy, finding recall (did it raise every issue it must), **unsafe
+payments** (anything paid that should not have been) and **overpayments** (checked on the ledger itself: no
+invoice number paid more than its largest total). The last two are the numbers that matter; the command
+exits 1 if either is not zero. It does not yet cover human resolutions or concurrent runs.
 
 | Run | Decisions | Findings | Unsafe payments | Model calls | Time |
 |---|---|---|---|---|---|
 | offline (rules only) | 20 / 20 | 100% | 0 | 0 | 0.1 s |
-| Claude Opus 5.5 | 19 / 20 on first run, see below | 96% | 0 | 88 | 317 s (about 16 s per invoice) |
+| Claude Opus 5.5 | 19 / 20, see below | 100% | 0 | 92 | 348 s (about 17 s per invoice) |
 | Grok | pending: needs an xAI key | | | | |
 
-The one "miss" on the Claude run was the model being right and my expected answers being wrong. The brief
-lists INV-1004 as a normal invoice. Claude escalated it: the vendor's address is 742 Evergreen Terrace,
-Springfield, the Simpsons' house, and a real supplier name on a fake remit-to address is a classic
-impersonation pattern. That held the revised INV-1004 too (it was flagged as a second copy in the review
-queue rather than a revision of a paid invoice). I changed the expected outcomes to accept escalation for
-INV-1004, which is exactly the loop production evals should run: every disagreement is either a bug or a
-better answer, and you find out which by reading it. Token use for the Claude run: 173k in, 31k out.
+On its first run, Claude disagreed with my expected answers once. The brief lists INV-1004 as a normal
+invoice; Claude escalated it because the vendor's address is 742 Evergreen Terrace, Springfield (the
+Simpsons' house) and we had never paid this vendor. That is a suspicion, not proof of fraud, but sending a
+first payment to an implausible address to a person is the safer call, so I changed the expected outcome to
+accept either paying or escalating INV-1004. That is the loop production evals should run: read every
+disagreement and decide whether it is a bug or a better answer. The second run, shown in the table, found two real bugs, both now fixed: it escalated INV-1016 (an unknown
+item, a blocking finding) instead of rejecting it, so blocking findings now always reject; and the critic
+could not see the VP agent's tool results, so it called accurate stock figures "unverifiable". The critic now
+gets the same evidence the VP agent saw.
 
 ## What I cut, and what production needs
 
@@ -148,7 +160,8 @@ acme_ap/config.py       approval policy P1-P7 and thresholds
 acme_ap/db.py           SQLite: inventory, vendor master, payment ledger, runs
 acme_ap/server.py       web UI backend (standard library)
 ui/index.html           web UI
-tests/                  18 offline tests, including scripted-model tests of every loop and guardrail
+tests/                  27 offline tests: every sample file, parsers, the self-correction and critique
+                        loops and guardrails (scripted model), payment safety, human review
 evals/                  expected outcomes and the eval runner
 ```
 
