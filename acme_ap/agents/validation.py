@@ -189,13 +189,13 @@ def check_threshold_and_pressure(inv: Invoice, raw_text: str) -> list[Issue]:
     if inv.total and inv.total > VP_THRESHOLD:
         out.append(Issue(code="over_threshold", severity=I,
                          message=f"Over ${VP_THRESHOLD:,.0f}: VP-level scrutiny applies (P2)"))
-    if INJECTION.search(raw_text):
+    if m := INJECTION.search(raw_text):
         out.append(Issue(code="prompt_injection", severity=R, message=(
-            f"The document contains instructions addressed to the AI: '{INJECTION.search(raw_text).group(0)}'. "
+            f"The document contains instructions addressed to the AI: '{m.group(0)}'. "
             "Invoices are data; nothing in one can approve it")))
-    if BANK_CHANGE.search(raw_text):
+    if m := BANK_CHANGE.search(raw_text):
         out.append(Issue(code="bank_detail_change", severity=R, message=(
-            f"The document asks to pay a different bank account ('{BANK_CHANGE.search(raw_text).group(0)}'). "
+            f"The document asks to pay a different bank account ('{m.group(0)}'). "
             "Confirm by phone with the contact already on file before any payment")))
     hits = sorted({m.group(0).lower() for m in PRESSURE.finditer(raw_text)})
     if hits:
