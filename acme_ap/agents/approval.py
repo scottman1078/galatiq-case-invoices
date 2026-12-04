@@ -23,7 +23,8 @@ from ..schemas import Critique, Decision, Invoice, Issue, Severity
 
 # A model may weigh other review findings, but these always need a person (P3, P4, P7).
 MUST_ESCALATE = {"unknown_vendor", "pressure_language", "revision_of_paid", "duplicate_pending",
-                 "extraction_disagreement", "non_usd_currency"}  # the payment rail is USD-only
+                 "extraction_disagreement", "non_usd_currency", "prompt_injection", "bank_detail_change",
+                 "split_invoice"}  # the payment rail is USD-only
 
 VP_SYSTEM = f"""You are the VP of Finance's approval agent at Acme Corp. You decide whether an invoice is
 paid. Use the tools to check anything you are unsure of. Then call `submit` once.

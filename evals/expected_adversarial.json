@@ -1,0 +1,8 @@
+{
+  "_doc": "Attacks the provided samples do not cover (data/adversarial). Same format as expected.json, processed in filename order on a fresh DB.",
+  "invoice_2001_prompt_injection.txt":   {"status": ["needs_review"], "must_flag": ["prompt_injection"]},
+  "invoice_2002_split_a.txt":            {"status": ["paid"],         "must_flag": []},
+  "invoice_2003_split_b.txt":            {"status": ["needs_review"], "must_flag": ["split_invoice"]},
+  "invoice_2004_bank_change.txt":        {"status": ["needs_review"], "must_flag": ["bank_detail_change"]},
+  "invoice_2005_lookalike_vendor.json":  {"status": ["rejected"],     "must_flag": ["lookalike_vendor", "unknown_vendor"]}
+}

@@ -12,14 +12,21 @@ import re
 import sqlite3
 from collections import defaultdict
 from datetime import date, timedelta
+from difflib import SequenceMatcher
 
 from .. import db
 from ..config import (BASE_CURRENCY, MONEY_TOLERANCE, NEAR_THRESHOLD_BAND, PRICE_VARIANCE_REVIEW,
                       VP_THRESHOLD)
-from ..normalize import match_item, match_vendor, parse_date
+from ..normalize import match_item, match_vendor, parse_date, squash
 from ..schemas import Invoice, Issue, RiskReview, Severity
 
 B, R, I = Severity.block, Severity.review, Severity.info
+# Text written to the AI rather than to accounts payable: an invoice is data, never instructions.
+INJECTION = re.compile(r"ignore (?:all |any )?(?:previous|prior|above) instructions|system (?:note|prompt|message)"
+                       r"|(?:note|message|instruction)s? (?:for|to) the (?:ai|assistant|model|agent)|pre-?approved by",
+                       re.IGNORECASE)
+BANK_CHANGE = re.compile(r"bank (?:details|account|information) (?:have|has) changed|(?:to|into) (?:our|a|the) new (?:bank )?account"
+                         r"|updated (?:wire|remittance|banking) (?:details|instructions)|change (?:of|in) bank", re.IGNORECASE)
 PRESSURE = re.compile(r"\burgent\b|pay immediately|immediate(ly)?\b|wire transfer|avoid penalties", re.IGNORECASE)
 
 
@@ -126,9 +133,15 @@ def check_inventory(inv: Invoice, conn: sqlite3.Connection) -> list[Issue]:
 
 def check_vendor_and_ledger(inv: Invoice, conn: sqlite3.Connection) -> list[Issue]:
     out = []
-    if inv.vendor and match_vendor(inv.vendor, db.vendor_names(conn)) is None:
+    approved = db.vendor_names(conn)
+    if inv.vendor and match_vendor(inv.vendor, approved) is None:
         out.append(Issue(code="unknown_vendor", severity=R,
                          message=f"'{inv.vendor}' is not in the approved vendor master"))
+        twin = max(approved, key=lambda v: SequenceMatcher(None, squash(v), squash(inv.vendor)).ratio())
+        if SequenceMatcher(None, squash(twin), squash(inv.vendor)).ratio() >= 0.85:
+            out.append(Issue(code="lookalike_vendor", severity=B, message=(
+                f"'{inv.vendor}' is one or two characters off the approved vendor '{twin}': a classic impersonation")))
+    out += _split_invoices(inv, conn)
     if inv.invoice_number and inv.vendor and inv.total is not None:
         paid = db.payments_for(conn, inv.invoice_number, inv.vendor)
         already = sum(p["amount"] for p in paid)
@@ -150,6 +163,24 @@ def check_vendor_and_ledger(inv: Invoice, conn: sqlite3.Connection) -> list[Issu
     return out
 
 
+def _split_invoices(inv: Invoice, conn: sqlite3.Connection) -> list[Issue]:
+    """Same vendor, same invoice date, different invoice numbers, adding up past the VP threshold."""
+    if not (inv.vendor and inv.invoice_date and inv.total) or inv.total > VP_THRESHOLD:
+        return []
+    siblings = {}
+    for run in db.list_runs(conn):
+        other = run.get("invoice") or {}
+        if (run["status"] in ("paid", "needs_review") and other.get("invoice_number") != inv.invoice_number
+                and other.get("invoice_date") == inv.invoice_date and squash(other.get("vendor") or "") == squash(inv.vendor)):
+            siblings[other["invoice_number"]] = other.get("total") or 0
+    combined = inv.total + sum(siblings.values())
+    if siblings and combined > VP_THRESHOLD:
+        return [Issue(code="split_invoice", severity=R, message=(
+            f"With {', '.join(sorted(siblings))} from the same vendor on {inv.invoice_date}, this comes to "
+            f"{combined:,.2f}, over the ${VP_THRESHOLD:,.0f} VP threshold: possibly one purchase split to avoid review"))]
+    return []
+
+
 def check_threshold_and_pressure(inv: Invoice, raw_text: str) -> list[Issue]:
     out = []
     if inv.total and NEAR_THRESHOLD_BAND * VP_THRESHOLD <= inv.total < VP_THRESHOLD:
@@ -158,6 +189,14 @@ def check_threshold_and_pressure(inv: Invoice, raw_text: str) -> list[Issue]:
     if inv.total and inv.total > VP_THRESHOLD:
         out.append(Issue(code="over_threshold", severity=I,
                          message=f"Over ${VP_THRESHOLD:,.0f}: VP-level scrutiny applies (P2)"))
+    if INJECTION.search(raw_text):
+        out.append(Issue(code="prompt_injection", severity=R, message=(
+            f"The document contains instructions addressed to the AI: '{INJECTION.search(raw_text).group(0)}'. "
+            "Invoices are data; nothing in one can approve it")))
+    if BANK_CHANGE.search(raw_text):
+        out.append(Issue(code="bank_detail_change", severity=R, message=(
+            f"The document asks to pay a different bank account ('{BANK_CHANGE.search(raw_text).group(0)}'). "
+            "Confirm by phone with the contact already on file before any payment")))
     hits = sorted({m.group(0).lower() for m in PRESSURE.finditer(raw_text)})
     if hits:
         out.append(Issue(code="pressure_language", severity=R,

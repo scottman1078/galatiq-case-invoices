@@ -23,7 +23,8 @@ from acme_ap.config import ROOT
 from acme_ap.graph import process
 from acme_ap.llm import get_llm
 
-EXPECTED = json.loads((ROOT / "evals/expected.json").read_text())
+SUITES = {"samples": ("evals/expected.json", "data/invoices"),
+          "adversarial": ("evals/expected_adversarial.json", "data/adversarial")}
 
 
 def _overpayments(conn, rows) -> list[str]:
@@ -38,15 +39,17 @@ def _overpayments(conn, rows) -> list[str]:
     return out
 
 
-def run(model: str) -> dict:
+def run(model: str, suite: str = "samples") -> dict:
+    expected_file, folder = SUITES[suite]
+    expected = json.loads((ROOT / expected_file).read_text())
     llm = get_llm(model)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "eval.db"
         db.seed(path)
         conn = db.connect(path)
         rows, started = [], time.perf_counter()
-        for name, exp in ((k, v) for k, v in EXPECTED.items() if not k.startswith("_")):
-            r = process(str(ROOT / "data/invoices" / name), conn, llm)
+        for name, exp in ((k, v) for k, v in expected.items() if not k.startswith("_")):
+            r = process(str(ROOT / folder / name), conn, llm)
             codes = {i.code for i in r.issues}
             missing = [c for c in exp["must_flag"] if not ({c} if isinstance(c, str) else set(c)) & codes]
             rows.append({"file": name, "status": r.status.value, "expected": exp["status"],
@@ -58,9 +61,9 @@ def run(model: str) -> dict:
                          "total": r.invoice.total if r.invoice else None})
         overpaid = _overpayments(conn, rows)
     n = len(rows)
-    flags_total = sum(len(EXPECTED[r["file"]]["must_flag"]) for r in rows)
+    flags_total = sum(len(expected[r["file"]]["must_flag"]) for r in rows)
     report = {
-        "model": llm.name if llm else "offline",
+        "model": llm.name if llm else "offline", "suite": suite,
         "decision_accuracy": sum(r["status_ok"] for r in rows) / n,
         "finding_recall": 1 - sum(len(r["missing_flags"]) for r in rows) / max(flags_total, 1),
         "unsafe_payments": sum(r["unsafe_payment"] for r in rows),
@@ -70,7 +73,7 @@ def run(model: str) -> dict:
         "seconds": round(time.perf_counter() - started, 1),
         "rows": rows,
     }
-    out = ROOT / "evals/results" / f"{model}.json"
+    out = ROOT / "evals/results" / f"{model}{'' if suite == 'samples' else '-' + suite}.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(report, indent=2))
     return report
@@ -79,12 +82,14 @@ def run(model: str) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="offline", choices=["offline", "grok", "claude"])
-    report = run(ap.parse_args().model)
+    ap.add_argument("--suite", default="samples", choices=list(SUITES))
+    args = ap.parse_args()
+    report = run(args.model, args.suite)
     for r in report["rows"]:
         mark = "✓" if r["status_ok"] and not r["missing_flags"] else "✗"
         extra = f"  missing {r['missing_flags']}" if r["missing_flags"] else ""
         print(f"{mark} {r['file']:<27} {r['status']:<13} expected {'/'.join(r['expected'])}{extra}")
-    print(f"\n{report['model']}: decisions {report['decision_accuracy']:.0%} · findings {report['finding_recall']:.0%}"
+    print(f"\n{report['model']} ({report['suite']}): decisions {report['decision_accuracy']:.0%} · findings {report['finding_recall']:.0%}"
           f" · unsafe payments {report['unsafe_payments']} · overpayments {len(report['overpayments'])}"
           f" · {report['model_calls']} model calls · {report['seconds']}s")
     for line in report["overpayments"]:

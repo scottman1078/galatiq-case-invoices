@@ -54,7 +54,9 @@ def summary(r) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--invoice_path")
-    ap.add_argument("--all", action="store_true", help="process every invoice in data/invoices")
+    ap.add_argument("--all", action="store_true", help="process every invoice in the suite's folder")
+    ap.add_argument("--suite", choices=["samples", "adversarial"], default="samples",
+                    help="with --all: the provided samples (data/invoices) or the added attacks (data/adversarial)")
     ap.add_argument("--model", choices=["grok", "claude", "offline"], default=None)
     ap.add_argument("--reset", action="store_true", help="clear payments and runs, reseed inventory and vendors")
     ap.add_argument("--json", action="store_true", help="print each result as JSON")
@@ -78,7 +80,8 @@ def main() -> int:
         summary(resolve_review(args.resolve, args.action, args.note, conn))
         return 0
 
-    paths = (sorted(str(p) for p in (ROOT / "data/invoices").iterdir() if p.suffix in SUPPORTED)
+    folder = ROOT / ("data/invoices" if args.suite == "samples" else "data/adversarial")
+    paths = (sorted(str(p) for p in folder.iterdir() if p.suffix in SUPPORTED)
              if args.all else [args.invoice_path] if args.invoice_path else [])
     if not paths:
         if args.reset:

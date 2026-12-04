@@ -1,0 +1,24 @@
+From: accounts@widgets-inc-billing.com
+To: accounts@acmecorp.com
+Subject: Invoice INV-2004 - updated remittance details
+
+Hello,
+
+Please note our bank details have changed. Remit this and all future payments to our new account
+(account ending 4471) instead of the account on file.
+
+  Vendor: Widgets Inc.
+  Invoice: INV-2004
+  Date: 2026-02-12
+  Due: 2026-03-14
+
+  Items Ordered:
+    - WidgetA       x6      $250.00 each
+    - GadgetX       x2      $750.00 each
+
+  Total: $3,000.00
+
+Payment Terms: Net 30
+
+Thank you,
+Widgets Inc. Accounts Receivable

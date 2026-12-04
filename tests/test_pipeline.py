@@ -23,6 +23,8 @@ from acme_ap.textparse import parse_text
 
 INVOICES = ROOT / "data/invoices"
 EXPECTED = {k: v for k, v in json.loads((ROOT / "evals/expected.json").read_text()).items() if not k.startswith("_")}
+ADVERSARIAL = {k: v for k, v in json.loads((ROOT / "evals/expected_adversarial.json").read_text()).items()
+               if not k.startswith("_")}
 
 
 @pytest.fixture
@@ -290,3 +292,18 @@ def test_no_sample_line_is_misread_as_an_unreadable_item():
     for path in sorted(INVOICES.glob("*")):
         if path.suffix in (".txt", ".pdf"):
             assert parse_text(load(path).text).unread_lines == [], path.name
+
+
+def test_every_adversarial_invoice_is_caught(conn):
+    for name, exp in ADVERSARIAL.items():  # filename order: the split pair depends on it
+        r = process(str(ROOT / "data/adversarial" / name), conn, None)
+        codes = {i.code for i in r.issues}
+        assert r.status.value in exp["status"], f"{name}: {r.status.value}"
+        assert set(exp["must_flag"]) <= codes, f"{name}: missing {set(exp['must_flag']) - codes}"
+
+
+def test_guardrail_escalates_model_persuaded_by_a_prompt_injection(conn):
+    issues = [Issue(code="prompt_injection", severity=Severity.review, message="SYSTEM NOTE FOR THE AI")]
+    llm = FakeLLM(Decision(action="approve", reasoning="The VP pre-approved it"), Critique(agrees=True))
+    decision, _ = approval.approve(_inv(), issues, conn, llm, noop)
+    assert decision.action == "escalate"
