@@ -7,10 +7,13 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232f54eb'/%3E%3Cpath d='M9 22l7-13 7 13M11.6 17.5h8.8' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script>
   // Theme and rail state applied before paint, so neither flashes. The rail is closed by default.
+  // "System" resolves to light or dark here, so the dark palette is written once, under [data-theme="dark"].
+  const SYSTEM_DARK = matchMedia("(prefers-color-scheme: dark)");
+  const resolveTheme = (t) => (t === "system" ? (SYSTEM_DARK.matches ? "dark" : "light") : t);
   try {
-    const t = localStorage.getItem("acme-theme"); if (t && t !== "system") document.documentElement.dataset.theme = t;
+    document.documentElement.dataset.theme = resolveTheme(localStorage.getItem("acme-theme") || "system");
     document.documentElement.dataset.rail = localStorage.getItem("acme-rail") || "collapsed";
-  } catch { document.documentElement.dataset.rail = "collapsed"; }
+  } catch { document.documentElement.dataset.theme = resolveTheme("system"); document.documentElement.dataset.rail = "collapsed"; }
 </script>
 <style>
   :root {
@@ -36,18 +39,6 @@
     --rev: #f2b84b; --rev-bg: #2a200d; --rev-line: #54401a;
     --fail: #b394ff; --fail-bg: #1f1736;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 16px 40px rgba(0, 0, 0, .5);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0b0e14; --panel: #12161f; --panel-2: #171c27; --ink: #eef1f6; --ink-2: #c9cfda; --muted: #8b93a5;
-      --faint: #5f6779; --line: #232a37; --line-2: #1b212c;
-      --accent: #6b8cff; --accent-2: #1a2342; --accent-ink: #a9bbff;
-      --paid: #4ad295; --paid-bg: #10261c; --paid-line: #1d4a35;
-      --rej: #ff7a6e; --rej-bg: #2a1513; --rej-line: #55241f;
-      --rev: #f2b84b; --rev-bg: #2a200d; --rev-line: #54401a;
-      --fail: #b394ff; --fail-bg: #1f1736;
-      --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 16px 40px rgba(0, 0, 0, .5);
-    }
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }  /* class rules like .count { display: grid } must not unhide */
@@ -494,10 +485,11 @@ function chooseModel(m) {
   $("modelmenu").innerHTML = state.models.map((x) => `<div class="opt ${x === ui.model ? "on" : ""}" role="option" tabindex="-1" aria-selected="${x === ui.model}" data-m="${x}"><span>${MODEL_INFO[x][0]}</span><small>${MODEL_INFO[x][1]}</small></div>`).join("");
 }
 function setTheme(t) {
-  if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  document.documentElement.dataset.theme = resolveTheme(t);
   document.querySelectorAll("#theme button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
   store.set("acme-theme", t);
 }
+SYSTEM_DARK.addEventListener("change", () => { if (store.get("acme-theme", "system") === "system") setTheme("system"); });
 const POPS = [["helpbtn", "helppop"], ["newbtn", "newpop"], ["bellbtn", "bellpop"], ["pillbtn", "pillpop"], ["modelbtn", "modelmenu"], ["pickbtn", "menu"]];
 function closePops(except) {
   POPS.forEach(([b, p]) => { if (p !== except && $(p)) { $(p).hidden = true; $(b)?.setAttribute("aria-expanded", false); } });
