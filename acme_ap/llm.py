@@ -127,7 +127,7 @@ class Grok:
         if not key:
             raise LLMError("XAI_API_KEY is not set")
         self.client = OpenAI(api_key=key, base_url=os.environ.get("XAI_BASE_URL", "https://api.x.ai/v1"))
-        self.model = model or os.environ.get("GROK_MODEL", "grok-4")
+        self.model = model or os.environ.get("GROK_MODEL", "grok-4.7")
         self.name = f"grok:{self.model}"
         self.usage = Usage()
 

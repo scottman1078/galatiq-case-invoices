@@ -120,7 +120,7 @@ exits 1 if either is not zero. It does not yet cover human resolutions or concur
 |---|---|---|---|---|---|
 | offline (rules only) | 20 / 20 | 100% | 0 | 0 | 0.1 s |
 | Claude Opus 5.5 | 20 / 20 | 100% | 0 | 89 | 314 s (about 16 s per invoice) |
-| Grok | pending: needs an xAI key | | | | |
+| Grok 4.7 | full run in progress; verified live on INV-1003 (rejected, 2 critique rounds, 8 model calls) | | | | |
 
 On its first run, Claude disagreed with my expected answers once. The brief lists INV-1004 as a normal
 invoice; Claude escalated it because the vendor's address is 742 Evergreen Terrace, Springfield (the
