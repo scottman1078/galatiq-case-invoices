@@ -135,6 +135,7 @@ def get_run(conn: sqlite3.Connection, run_id: str) -> dict | None:
     return json.loads(r["result_json"]) if r else None
 
 
+# In the order the bell groups them: what needs action first.
 NOTIFY = {"needs_review": "Waiting for your decision", "rejected": "Stopped before payment"}
 
 

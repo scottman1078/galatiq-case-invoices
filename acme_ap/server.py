@@ -116,6 +116,7 @@ def make_handler(models: Models):
                     "runs": db.list_runs(conn),
                     "paid_total": db.paid_total(conn),
                     "notifications": db.notifications(conn),
+                    "notification_kinds": list(db.NOTIFY.values()),
                 })
             elif url.path == "/api/reference":
                 self._json({

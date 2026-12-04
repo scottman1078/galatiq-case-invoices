@@ -471,7 +471,7 @@ function renderCrumbs() {
 function renderBell() {
   const items = state.notifications, unread = items.filter((n) => n.unread).length;
   $("bellcount").hidden = !unread; $("bellcount").textContent = unread > 99 ? "99+" : unread;
-  const groups = { "Waiting for your decision": [], "Stopped before payment": [] };  // what needs action first
+  const groups = Object.fromEntries(state.notification_kinds.map((k) => [k, []]));  // the server's order
   items.forEach((n) => (groups[n.kind] ||= []).push(n));
   Object.keys(groups).forEach((k) => groups[k].length || delete groups[k]);
   $("bellpop").innerHTML = `<div class="ph"><b>Notifications</b>${unread ? '<button id="readall">Mark all as read</button>' : ""}</div>
