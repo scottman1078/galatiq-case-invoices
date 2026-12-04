@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import queue
 import re
 import threading
@@ -15,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 from . import db
 from .config import DB_PATH, MAX_CRITIQUE_ROUNDS, NEAR_THRESHOLD_BAND, POLICY, PRICE_VARIANCE_REVIEW, ROOT, VP_THRESHOLD
 from .graph import process, resolve_review
-from .llm import get_llm
+from .llm import available_models, get_llm
 from .loaders import SUPPORTED, load
 
 SUITES = {"samples": (ROOT / "data/invoices").resolve(), "adversarial": (ROOT / "data/adversarial").resolve()}
@@ -28,10 +27,8 @@ LOCK = threading.Lock()  # one invoice through the pipeline at a time: the ledge
 class Models:
     """Every model this server has a key for, created on first use, chosen per request from the UI."""
 
-    KEYS = {"grok": "XAI_API_KEY", "claude": "ANTHROPIC_API_KEY", "offline": None}
-
     def __init__(self, default: str):
-        self.available = [m for m, key in self.KEYS.items() if key is None or os.environ.get(key)]
+        self.available = available_models()
         self.default = default if default in self.available else "offline"
         self._cache: dict[str, object] = {}
 

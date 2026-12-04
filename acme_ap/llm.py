@@ -186,6 +186,14 @@ class Grok:
         raise LLMError(f"{self.name} did not submit within {max_turns} turns")
 
 
+API_KEYS = {"grok": "XAI_API_KEY", "claude": "ANTHROPIC_API_KEY", "offline": None}
+
+
+def available_models() -> list[str]:
+    """Models with their API key set, in order of preference; offline always."""
+    return [m for m, key in API_KEYS.items() if key is None or os.environ.get(key)]
+
+
 def get_llm(name: str):
     """'grok', 'claude', or 'offline' (None: every agent falls back to its rule-based path)."""
     if name == "offline":

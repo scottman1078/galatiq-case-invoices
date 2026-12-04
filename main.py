@@ -12,14 +12,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
 from acme_ap import db
 from acme_ap.config import DB_PATH, ROOT
 from acme_ap.graph import process, resolve_review
-from acme_ap.llm import get_llm
+from acme_ap.llm import available_models, get_llm
 from acme_ap.loaders import SUPPORTED
 
 COLORS = {"paid": "\033[32m", "rejected": "\033[31m", "needs_review": "\033[33m", "failed": "\033[35m"}
@@ -28,11 +27,7 @@ RESET, DIM, BOLD = "\033[0m", "\033[90m", "\033[1m"
 
 
 def default_model() -> str:
-    if os.environ.get("XAI_API_KEY"):
-        return "grok"
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return "claude"
-    return "offline"
+    return available_models()[0]
 
 
 def echo(ev) -> None:
