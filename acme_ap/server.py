@@ -29,7 +29,9 @@ class Models:
 
     def __init__(self, default: str):
         self.available = available_models()
-        self.default = default if default in self.available else "offline"
+        if default not in self.available:
+            raise ValueError(f"Model '{default}' is not available on this server (unknown name or no API key)")
+        self.default = default
         self._cache: dict[str, object] = {}
 
     def get(self, name: str | None):
