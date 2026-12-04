@@ -161,7 +161,7 @@
   .menu { position: absolute; z-index: 45; top: calc(100% + 6px); left: 0; right: 0; max-height: 340px; overflow: auto; background: var(--panel);
           border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 6px; animation: pop .12s ease-out; }
   .menu .opt { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
-  .menu .opt:hover { background: var(--line-2); } .menu .opt.on { background: var(--accent-2); color: var(--accent-ink); }
+  .menu .opt:hover, .menu .opt:focus-visible { background: var(--line-2); outline: none; } .menu .opt.on { background: var(--accent-2); color: var(--accent-ink); }
   .menu .opt small { color: var(--muted); font-size: 12px; }
   .menu .opt .ext { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border-radius: 5px; background: var(--line-2); color: var(--muted); }
   .modelpick > button { padding: 6px 12px; background: var(--accent-2); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
@@ -491,7 +491,7 @@ function renderHelp() {
 }
 function chooseModel(m) {
   ui.model = m; $("modelname").textContent = MODEL_INFO[m][0];
-  $("modelmenu").innerHTML = state.models.map((x) => `<div class="opt ${x === ui.model ? "on" : ""}" data-m="${x}"><span>${MODEL_INFO[x][0]}</span><small>${MODEL_INFO[x][1]}</small></div>`).join("");
+  $("modelmenu").innerHTML = state.models.map((x) => `<div class="opt ${x === ui.model ? "on" : ""}" role="option" tabindex="-1" aria-selected="${x === ui.model}" data-m="${x}"><span>${MODEL_INFO[x][0]}</span><small>${MODEL_INFO[x][1]}</small></div>`).join("");
 }
 function setTheme(t) {
   if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
@@ -505,6 +505,14 @@ function closePops(except) {
 function togglePop(btn, pop) {
   const open = $(pop).hidden; closePops(pop); $(pop).hidden = !open; $(btn).setAttribute("aria-expanded", open);
   if (pop === "newpop" && open) { store.set("acme-new-seen", WHATS_NEW[0][1]); $("newdot").hidden = true; }
+  if (open) ($(pop).querySelector(".opt.on") || $(pop).querySelector(".opt"))?.focus();  // listboxes: keyboard users start on the current choice
+}
+function listboxKeys(e) {  // arrows move between options; Enter or Space picks one
+  const opts = [...e.currentTarget.querySelectorAll(".opt")], i = opts.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    opts[i < 0 ? 0 : (i + (e.key === "ArrowDown" ? 1 : opts.length - 1)) % opts.length]?.focus();
+  } else if ((e.key === "Enter" || e.key === " ") && i >= 0) { e.preventDefault(); opts[i].click(); }
 }
 
 /* ---------- data ---------- */
@@ -538,7 +546,7 @@ function renderQueue() {
         <section class="panel queue" id="queue">
           <div class="controls">
             <div class="row">
-              <div class="picker"><button type="button" id="pickbtn" aria-expanded="false"><span id="picked" class="nowrap"></span><span class="caret">▼</span></button><div class="menu" id="menu" hidden></div></div>
+              <div class="picker"><button type="button" id="pickbtn" aria-haspopup="listbox" aria-expanded="false"><span id="picked" class="nowrap"></span><span class="caret">▼</span></button><div class="menu" id="menu" role="listbox" hidden></div></div>
               <button class="primary" id="run">Process</button>
             </div>
             <button id="runall"></button>
@@ -565,7 +573,7 @@ function renderQueue() {
 
   $("picked").textContent = ui.picked;
   $("runall").textContent = ui.suite === "samples" ? "Process all samples" : "Process all attacks";
-  $("menu").innerHTML = state.suites[ui.suite].map((s) => `<div class="opt ${s === ui.picked ? "on" : ""}" data-s="${esc(s)}"><span>${esc(s.replace(/\.[^.]+$/, ""))}</span><span class="ext">${esc(s.split(".").pop())}</span></div>`).join("");
+  $("menu").innerHTML = state.suites[ui.suite].map((s) => `<div class="opt ${s === ui.picked ? "on" : ""}" role="option" tabindex="-1" aria-selected="${s === ui.picked}" data-s="${esc(s)}"><span>${esc(s.replace(/\.[^.]+$/, ""))}</span><span class="ext">${esc(s.split(".").pop())}</span></div>`).join("");
   $("qtitle").textContent = FILTERS[ui.filter];
   const shown = runs.filter((r) => ui.filter === "all" || r.status === ui.filter);
   $("qcount").textContent = plural(shown.length, "invoice");
@@ -713,6 +721,7 @@ async function withBusy(fn) {
 
 function wireQueue() {
   $("pickbtn").onclick = (e) => { e.stopPropagation(); togglePop("pickbtn", "menu"); };
+  $("menu").onkeydown = listboxKeys;
   $("menu").onclick = (e) => { e.stopPropagation(); const o = e.target.closest(".opt"); if (o) { ui.picked = o.dataset.s; closePops(); renderQueue(); } };
   $("run").onclick = () => withBusy(async () => { const r = await processFile(ui.picked); toast(`${r.invoice?.invoice_number || "Invoice"}: ${LABEL[r.status]} in ${secs(r.duration_ms)}`); });
   $("runall").onclick = () => withBusy(async () => {
@@ -790,6 +799,7 @@ POPS.slice(0, 5).forEach(([b, p]) => ($(b).onclick = (e) => { e.stopPropagation(
 document.querySelectorAll(".pop, #modelmenu").forEach((p) => p.addEventListener("click", (e) => e.stopPropagation()));
 document.addEventListener("click", () => closePops());
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePops(); setDrawer(false); } });
+$("modelmenu").onkeydown = listboxKeys;
 $("modelmenu").onclick = (e) => { e.stopPropagation(); const o = e.target.closest(".opt"); if (o) { chooseModel(o.dataset.m); closePops(); toast(`Model: ${MODEL_INFO[ui.model][0]}`); } };
 $("theme").onclick = (e) => { const b = e.target.closest("button[data-t]"); if (b) setTheme(b.dataset.t); };
 $("reset").onclick = async () => { closePops(); await api("/api/reset", { method: "POST" }); ui.selected = null; $("view").innerHTML = ""; await load(); toast("Demo reset"); };
