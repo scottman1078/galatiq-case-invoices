@@ -18,7 +18,7 @@ from datetime import date
 from .. import db
 from ..config import MAX_CRITIQUE_ROUNDS, NEAR_THRESHOLD_BAND, VP_THRESHOLD, policy_text
 from ..llm import Tool
-from ..normalize import match_item
+from ..normalize import match_item, match_vendor
 from ..schemas import Critique, Decision, Invoice, Issue, Severity
 
 # A model may weigh other review findings, but these always need a person (P3, P4, P7).
@@ -56,7 +56,7 @@ def _tools(conn: sqlite3.Connection) -> list[Tool]:
         return {"item": match, "found": True, "stock": row["stock"], "catalog_unit_price": row["unit_price"]}
 
     def vendor_history(vendor: str) -> dict:
-        return {"vendor": vendor, "approved_vendor": vendor in db.vendor_names(conn),
+        return {"vendor": vendor, "approved_vendor": match_vendor(vendor, db.vendor_names(conn)) is not None,
                 "payments": db.vendor_history(conn, vendor)}
 
     def ledger_lookup(invoice_number: str) -> dict:
