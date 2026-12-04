@@ -39,6 +39,8 @@ LINE = re.compile(
 )
 # PDFs flatten two columns onto one line ("Vendor: Atlas ...   Due: 2026-03-24"); split before each label.
 SEGMENT = re.compile(r"(?<!due)\s+(?=(?:invoice|vendor|date|due(?:\s*date)?|terms)\s*:)", re.IGNORECASE)
+# "Due Dt: 2026-01-30", "Inv #: 1002": a short label then a colon. "FakeItem qty: 1" is not a label.
+LABEL_LINE = re.compile(r"^\s*(?!.*\b(?:qty|price)\b)[A-Za-z][A-Za-z .#/]{0,24}:", re.IGNORECASE)
 SYMBOLS = {"€": "EUR", "£": "GBP"}
 NOT_ITEMS = re.compile(r"total|tax|shipping|amount|terms|date|invoice|\binv\b|ext\b", re.IGNORECASE)
 
@@ -65,7 +67,7 @@ def parse_text(text: str) -> Invoice:
             continue
         m = LINE.match(line)
         if not m and re.match(r"^\s*-?\s*[A-Za-z]", line) and len(re.findall(r"\d", line)) >= 2 \
-                and ":" not in line.split()[0]:
+                and not LABEL_LINE.match(line):
             unread.append(line.strip())
         if m:
             note = re.search(r"\(([^)]*)\)", m["item"])

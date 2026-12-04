@@ -270,3 +270,9 @@ def test_unsupported_file_fails_cleanly(conn, tmp_path):
     bad.write_text("x")
     r = process(str(bad), conn, None)
     assert r.status == Status.failed and r.issues[0].code == "unreadable"
+
+
+def test_no_sample_line_is_misread_as_an_unreadable_item():
+    for path in sorted(INVOICES.glob("*")):
+        if path.suffix in (".txt", ".pdf"):
+            assert parse_text(load(path).text).unread_lines == [], path.name

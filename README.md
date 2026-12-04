@@ -10,7 +10,7 @@ python -m venv .venv && source .venv/bin/activate && pip install -r requirements
 python main.py --all --model offline        # all 20 sample files, no API key needed, under a second
 python main.py --invoice_path=data/invoices/invoice_1003.txt --model grok   # needs XAI_API_KEY
 python main.py --serve                       # web UI on http://localhost:8000
-python -m pytest                             # 27 tests, offline
+python -m pytest                             # 28 tests, offline
 python -m evals.run --model grok             # scores the system against expected outcomes
 ```
 
@@ -160,7 +160,7 @@ acme_ap/config.py       approval policy P1-P7 and thresholds
 acme_ap/db.py           SQLite: inventory, vendor master, payment ledger, runs
 acme_ap/server.py       web UI backend (standard library)
 ui/index.html           web UI
-tests/                  27 offline tests: every sample file, parsers, the self-correction and critique
+tests/                  28 offline tests: every sample file, parsers, the self-correction and critique
                         loops and guardrails (scripted model), payment safety, human review
 evals/                  expected outcomes and the eval runner
 ```

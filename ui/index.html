@@ -91,24 +91,49 @@
   .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #cbd5e1; border-top-color: var(--accent);
           border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
   @keyframes s { to { transform: rotate(360deg); } }
+  .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; display: grid;
+          place-items: center; font-weight: 800; font-size: 14px; }
+  .kpi.good b { color: var(--paid); } .kpi.stop b { color: var(--rej); } .kpi.wait b { color: var(--rev); }
+  .kpi i { font-style: normal; font-weight: 600; color: var(--ink); }
+  .item { border-left: 3px solid transparent; }
+  .item.s-paid { border-left-color: var(--paid); } .item.s-rejected { border-left-color: var(--rej); }
+  .item.s-needs_review { border-left-color: #e8a33d; } .item.s-failed { border-left-color: var(--fail); }
+  .hero { text-align: center; padding: 48px 24px; }
+  .hero h2 { font-size: 22px; margin: 0 0 28px; }
+  .flow { display: flex; align-items: stretch; gap: 8px; margin-bottom: 28px; }
+  .flow .node { flex: 1; background: #f8faff; border: 1px solid #dbe4ff; border-radius: 12px; padding: 14px; text-align: left; }
+  .flow .node b { display: block; margin-bottom: 6px; color: var(--accent); }
+  .flow .node span { color: var(--muted); font-size: 13px; }
+  .flow .arrow { align-self: center; color: #9aa7c7; font-size: 20px; }
+  button.big { padding: 11px 20px; font-size: 15px; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 18px 0 4px; }
+  .step { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; position: relative; }
+  .step .t { display: flex; justify-content: space-between; font-weight: 600; }
+  .step .t small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .step .d { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .step.ok { border-color: #b7e0c8; background: #f6fbf8; } .step.warn { border-color: #f1d8a8; background: #fffaf0; }
+  .step.bad { border-color: #f5c2bd; background: #fff8f7; } .step.idle { opacity: .5; }
+  .step .ic { display: inline-block; width: 18px; }
   @media (max-width: 900px) {
+    .flow { flex-direction: column; } .flow .arrow { transform: rotate(90deg); } .steps { grid-template-columns: repeat(2, 1fr); }
     main { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>Acme AP</h1><span class="sub">Invoice agents</span><span class="pill" id="model">…</span>
+  <span class="logo">A</span><h1>Acme AP</h1><span class="sub">Invoice agents</span><span class="pill" id="model">…</span>
   <span class="spacer"></span>
   <button id="reset" title="Clear payments and runs, reseed inventory">Reset demo</button>
 </header>
 
 <section class="kpis">
   <div class="kpi"><b id="k-total">0</b><span>Invoices processed</span></div>
-  <div class="kpi"><b id="k-paid">$0</b><span>Paid (USD), by agents or a person</span></div>
-  <div class="kpi"><b id="k-rej">0</b><span>Rejected, reason logged</span></div>
-  <div class="kpi"><b id="k-rev">0</b><span>Waiting for a person</span></div>
-  <div class="kpi"><b id="k-time">–</b><span>Median time per invoice</span></div>
+  <div class="kpi good"><b id="k-paid">$0</b><span>Paid (USD)</span></div>
+  <div class="kpi stop"><b id="k-stop">$0</b><span>Stopped: <i id="k-rej">0</i> invoices not paid</span></div>
+  <div class="kpi wait"><b id="k-rev">0</b><span>Waiting for a person</span></div>
+  <div class="kpi"><b id="k-auto">–</b><span>Handled with no person · <i id="k-time">–</i> median</span></div>
 </section>
 
 <main>
@@ -133,11 +158,19 @@
   </section>
 
   <section class="panel detail" id="detail">
-    <div class="empty">
-      <p><b>Process an invoice to see the agents work.</b></p>
-      <p>Each invoice goes through four agents: ingestion reads it, validation checks it against
-      inventory, vendors and the payment ledger, the VP agent decides with an auditor agent checking
-      its reasoning, and payment pays it once or logs why not. Anything the agents are unsure about waits here for you.</p>
+    <div class="hero">
+      <h2>Four agents between an invoice and your bank account</h2>
+      <div class="flow">
+        <div class="node"><b>1 · Read</b><span>Ingestion agent pulls vendor, items and totals from any format, and re-reads when its answer disagrees with the document</span></div>
+        <div class="arrow">→</div>
+        <div class="node"><b>2 · Check</b><span>25 rule checks against inventory, vendors and the payment ledger, plus a risk agent reading for what rules miss</span></div>
+        <div class="arrow">→</div>
+        <div class="node"><b>3 · Decide</b><span>VP agent looks things up and decides; an auditor agent challenges it; code guardrails have the last word</span></div>
+        <div class="arrow">→</div>
+        <div class="node"><b>4 · Pay or hold</b><span>Pays at most once, logs every rejection, and sends anything uncertain to you</span></div>
+      </div>
+      <button class="primary big" id="herorun">Process all 20 sample invoices</button>
+      <p class="hint">Or pick one on the left, or drop in your own file.</p>
     </div>
   </section>
 </main>
@@ -186,6 +219,14 @@ function render() {
   $("k-rev").textContent = count("needs_review");
   const ms = runs.map((r) => r.duration_ms).sort((a, b) => a - b);
   $("k-time").textContent = ms.length ? (ms[Math.floor(ms.length / 2)] / 1000).toFixed(1) + "s" : "–";
+  const stoppedBy = {};  // one entry per invoice number and vendor: a duplicate copy is not extra money saved
+  runs.filter((r) => r.status === "rejected" && r.invoice?.currency === "USD" && r.invoice.total > 0)
+    .forEach((r) => (stoppedBy[`${r.invoice.invoice_number}|${r.invoice.vendor}`] = r.invoice.total));
+  const stopped = Object.values(stoppedBy).reduce((s, t) => s + t, 0);
+  $("k-stop").textContent = money(stopped);
+  const byPerson = (r) => r.trace.some((e) => e.stage === "review" && e.message.startsWith("Person decided"));
+  const done = runs.filter((r) => r.status !== "needs_review");
+  $("k-auto").textContent = runs.length ? Math.round(100 * done.filter((r) => !byPerson(r)).length / runs.length) + "%" : "–";
 
   const tabs = [["all", "All", runs.length], ["needs_review", "Needs review", count("needs_review")],
                 ["paid", "Paid", count("paid")], ["rejected", "Rejected", count("rejected")]];
@@ -194,7 +235,7 @@ function render() {
   $("list").innerHTML = shown.length ? shown.map((r) => {
     const inv = r.invoice || {};
     const top = r.issues.filter((i) => i.severity !== "info")[0];
-    return `<div class="item ${selected === r.run_id ? "sel" : ""}" data-id="${r.run_id}">
+    return `<div class="item s-${r.status} ${selected === r.run_id ? "sel" : ""}" data-id="${r.run_id}">
       <div class="top"><b>${esc(inv.invoice_number || r.source_file.split("/").pop())}</b><span class="status ${r.status}">${LABEL[r.status]}</span></div>
       <div class="top"><span>${esc(inv.vendor || "Unknown vendor")}</span><span>${money(inv.total, inv.currency || "USD")}</span></div>
       <div class="meta">${esc(r.source_file.split("/").pop())}${top ? " · " + esc(top.code.replaceAll("_", " ")) : ""}</div></div>`;
@@ -222,6 +263,7 @@ function showDetail(r) {
         ? `<button class="good" data-act="approve">${r.issues.some((i) => i.code === "revision_of_paid") ? "Approve and pay the difference" : "Approve and pay " + money(inv.total, cur)}</button>`
         : `<span>The payment API is USD-only: settle through treasury, then reject here with a note.</span>`}
         <button class="bad" data-act="reject">Reject</button></div></div>` : ""}
+    ${steps(r)}
     ${d ? `<h3>Decision</h3><div class="decision ${d.action}"><b>${d.action === "approve" ? "Approved" : d.action === "reject" ? "Rejected" : "Escalated to a person"}</b>
       ${d.policy_rules.map((p) => `<span class="chip">${esc(p)}</span>`).join("")}
       ${r.critique_rounds ? `<span class="chip">${r.critique_rounds} critique round${r.critique_rounds > 1 ? "s" : ""}</span>` : ""}
@@ -239,6 +281,28 @@ function showDetail(r) {
   api("/api/source?run=" + encodeURIComponent(r.run_id))
     .then((s) => { const el = $("src"); if (el) el.textContent = s.text == null ? "Original file not available."
       : (s.pdf ? "[Text layer of the PDF, as the agents read it]\n\n" : "") + s.text; });
+}
+
+function steps(r) {
+  const ms = (...stages) => r.trace.filter((e) => stages.includes(e.stage)).reduce((s, e) => s + e.ms, 0);
+  const fmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + " s" : n + " ms");
+  const sev = (s) => r.issues.filter((i) => i.severity === s).length;
+  const tools = r.trace.filter((e) => e.stage === "tool").length;
+  const failed = r.status === "failed", d = r.decision;
+  const box = (cls, icon, title, time, detail) => `<div class="step ${cls}"><div class="t"><span><span class="ic">${icon}</span>${title}</span><small>${time}</small></div><div class="d">${detail}</div></div>`;
+  const read = failed ? box("bad", "✕", "Read", "", "Could not read the file")
+    : box(r.issues.some((i) => i.source === "extraction" && i.severity !== "info") ? "warn" : "ok", "✓", "Read", fmt(ms("ingestion")),
+          r.trace.some((e) => e.message.startsWith("Self-correction")) ? "Re-read after a mismatch" : `${(r.invoice?.line_items || []).length} lines extracted`);
+  if (failed) return `<div class="steps">${read}${box("idle", "", "Check", "", "")}${box("idle", "", "Decide", "", "")}${box("idle", "", "Pay", "", "")}</div>`;
+  const check = box(sev("block") ? "bad" : sev("review") ? "warn" : "ok", sev("block") ? "✕" : sev("review") ? "!" : "✓", "Check",
+                    fmt(ms("validation")), sev("block") + sev("review") ? `${sev("block")} blocking · ${sev("review")} to weigh` : "Every check passed");
+  const decide = box(d.action === "approve" ? "ok" : d.action === "reject" ? "bad" : "warn", d.action === "approve" ? "✓" : d.action === "reject" ? "✕" : "!",
+                     "Decide", fmt(ms("approval", "tool", "guardrail")),
+                     `${d.action}${r.critique_rounds ? ` · ${r.critique_rounds} audit round${r.critique_rounds > 1 ? "s" : ""}` : ""}${tools ? ` · ${tools} lookups` : ""}${r.trace.some((e) => e.stage === "guardrail") ? " · guardrail" : ""}`);
+  const pay = r.status === "paid" ? box("ok", "✓", "Pay", fmt(ms("payment")), "Paid once, ledger updated")
+    : r.status === "rejected" ? box("bad", "✕", "Pay", "", "Not paid, reason logged")
+    : box("warn", "⏸", "Pay", "", "Waiting for you");
+  return `<div class="steps">${read}${check}${decide}${pay}</div>`;
 }
 
 async function runFile(name) {
@@ -262,6 +326,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleMenu
 $("run").onclick = () => withBusy(`Processing ${picked}…`, async () => {
   const r = await runFile(picked); toast(`${r.invoice?.invoice_number || "Invoice"}: ${LABEL[r.status]}`);
 });
+document.addEventListener("click", (e) => { if (e.target.id === "herorun") $("runall").click(); });
 $("runall").onclick = () => withBusy("Processing all samples…", async (msg) => {
   for (const [i, s] of state.samples.entries()) {
     msg.innerHTML = `<span><span class="spin"></span> ${i + 1}/${state.samples.length} ${esc(s)}</span>`; $("list").prepend(msg);
