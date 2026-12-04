@@ -119,7 +119,7 @@ exits 1 if either is not zero. It does not yet cover human resolutions or concur
 | Run | Decisions | Findings | Unsafe payments | Model calls | Time |
 |---|---|---|---|---|---|
 | offline (rules only) | 20 / 20 | 100% | 0 | 0 | 0.1 s |
-| Claude Opus 5.5 | 19 / 20, see below | 100% | 0 | 92 | 348 s (about 17 s per invoice) |
+| Claude Opus 5.5 | 20 / 20 | 100% | 0 | 89 | 314 s (about 16 s per invoice) |
 | Grok | pending: needs an xAI key | | | | |
 
 On its first run, Claude disagreed with my expected answers once. The brief lists INV-1004 as a normal
@@ -127,7 +127,7 @@ invoice; Claude escalated it because the vendor's address is 742 Evergreen Terra
 Simpsons' house) and we had never paid this vendor. That is a suspicion, not proof of fraud, but sending a
 first payment to an implausible address to a person is the safer call, so I changed the expected outcome to
 accept either paying or escalating INV-1004. That is the loop production evals should run: read every
-disagreement and decide whether it is a bug or a better answer. The second run, shown in the table, found two real bugs, both now fixed: it escalated INV-1016 (an unknown
+disagreement and decide whether it is a bug or a better answer. A second run scored 19 / 20 and exposed two real bugs, both fixed before the run in the table: it escalated INV-1016 (an unknown
 item, a blocking finding) instead of rejecting it, so blocking findings now always reject; and the critic
 could not see the VP agent's tool results, so it called accurate stock figures "unverifiable". The critic now
 gets the same evidence the VP agent saw.
