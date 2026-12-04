@@ -127,6 +127,8 @@ def process(path: str, conn: sqlite3.Connection, llm, echo=None) -> RunResult:
 
 def resolve_review(run_id: str, action: str, note: str, conn: sqlite3.Connection) -> RunResult:
     """Human-in-the-loop: a person approves or rejects an escalated invoice."""
+    if action not in ("approve", "reject"):
+        raise ValueError(f"Unknown action '{action}'. Use approve or reject.")
     data = db.get_run(conn, run_id)
     if data is None:
         raise ValueError(f"No run {run_id}")
