@@ -18,8 +18,18 @@
     --shadow-lg: 0 12px 32px rgba(16, 24, 40, .14), 0 2px 6px rgba(16, 24, 40, .06);
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
+  :root[data-theme="dark"] {
+      --bg: #0b0e14; --panel: #12161f; --panel-2: #171c27; --ink: #eef1f6; --ink-2: #c9cfda; --muted: #8b93a5;
+      --faint: #5f6779; --line: #232a37; --line-2: #1b212c;
+      --accent: #6b8cff; --accent-2: #1a2342; --accent-ink: #a9bbff;
+      --paid: #4ad295; --paid-bg: #10261c; --paid-line: #1d4a35;
+      --rej: #ff7a6e; --rej-bg: #2a1513; --rej-line: #55241f;
+      --rev: #f2b84b; --rev-bg: #2a200d; --rev-line: #54401a;
+      --fail: #b394ff; --fail-bg: #1f1736;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 16px 40px rgba(0, 0, 0, .5);
+  }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --bg: #0b0e14; --panel: #12161f; --panel-2: #171c27; --ink: #eef1f6; --ink-2: #c9cfda; --muted: #8b93a5;
       --faint: #5f6779; --line: #232a37; --line-2: #1b212c;
       --accent: #6b8cff; --accent-2: #1a2342; --accent-ink: #a9bbff;
@@ -82,6 +92,10 @@
   .modelpick > button .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--paid); box-shadow: 0 0 0 3px var(--paid-bg); }
   .modelpick .menu { right: auto; min-width: 330px; }
 
+  .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--line-2); border: 1px solid var(--line); }
+  .seg button { border: 0; background: transparent; padding: 4px 10px; border-radius: 7px; font-size: 12.5px; color: var(--muted); }
+  .seg button:hover { background: transparent; color: var(--ink); }
+  .seg button.on { background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
   .wrap { max-width: 1520px; margin: 0 auto; padding: 22px 28px 40px; }
 
   /* KPIs */
@@ -281,6 +295,9 @@
       <div class="menu" id="modelmenu" role="listbox" hidden></div>
     </div>
     <span class="spacer"></span>
+    <div class="seg" id="theme" role="group" aria-label="Theme">
+      <button data-t="light" title="Light">☀</button><button data-t="auto" title="Match system">Auto</button><button data-t="dark" title="Dark">☾</button>
+    </div>
     <button class="ghost" id="reset" title="Clear payments and runs, reseed inventory">Reset demo</button>
   </div>
 </header>
@@ -598,6 +615,13 @@ $("detail").onclick = async (e) => {
     toast(`${r.invoice.invoice_number}: ${LABEL[r.status]}`);
   });
 };
+function setTheme(t) {
+  if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  document.querySelectorAll("#theme button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+  try { localStorage.setItem("acme-theme", t); } catch {}
+}
+$("theme").onclick = (e) => { const b = e.target.closest("button[data-t]"); if (b) setTheme(b.dataset.t); };
+setTheme((() => { try { return localStorage.getItem("acme-theme") || "auto"; } catch { return "auto"; } })());
 load();
 </script>
 </body>
