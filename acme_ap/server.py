@@ -106,6 +106,7 @@ def make_handler(models: Models):
                 html = UI.read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")  # always the current UI, never a stale copy
                 self.end_headers()
                 self.wfile.write(html)
             elif url.path == "/api/state":
