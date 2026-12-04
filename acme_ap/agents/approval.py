@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import date
 
 from .. import db
 from ..config import MAX_CRITIQUE_ROUNDS, NEAR_THRESHOLD_BAND, VP_THRESHOLD, policy_text
@@ -32,7 +33,8 @@ Policy:
 
 Severity guide: 'block' findings mean the invoice cannot be paid as-is (reject, so the vendor sends a
 corrected invoice). 'review' findings need judgment: approve only if the evidence explains them, otherwise
-escalate to a person. 'info' findings need no action.
+escalate to a person. Reject ONLY when there is a 'block' finding. 'info' findings need no action.
+Dates before today are normal; the brief states today's date.
 Your reasoning is read by the CFO and quoted to the vendor: specific, factual, 3-6 sentences."""
 
 CRITIC_SYSTEM = f"""You are an independent internal-audit reviewer. Another agent made an invoice approval
@@ -76,7 +78,9 @@ def _brief(inv: Invoice, issues: list[Issue]) -> str:
     findings = "\n".join(f"- [{i.severity.value}] {i.code}: {i.message}" for i in issues) or "- none"
     scrutiny = ("\nThis invoice is over the VP threshold: P2 applies, address every finding explicitly."
                 if (inv.total or 0) > VP_THRESHOLD else "")
-    return f"INVOICE:\n{inv.model_dump_json(indent=1)}\n\nFINDINGS:\n{findings}{scrutiny}"
+    # Models assume their training date is "now"; without this, a January 2026 invoice looks future-dated.
+    return (f"TODAY: {date.today().isoformat()}\n\nINVOICE:\n{inv.model_dump_json(indent=1)}\n\n"
+            f"FINDINGS:\n{findings}{scrutiny}")
 
 
 def needs_critique(inv: Invoice, issues: list[Issue]) -> bool:
@@ -104,6 +108,11 @@ def guardrail(decision: Decision, issues: list[Issue]) -> tuple[Decision, str | 
         fixed = rule_decision(issues)
         return (fixed.model_copy(update={"reasoning": fixed.reasoning + f" [Model said: {decision.reasoning}]"}),
                 f"Model chose {decision.action} on an invoice with blocking findings; overridden to reject (P1)")
+    if decision.action == "reject" and not any(i.severity == Severity.block for i in issues):
+        # Turning a payable invoice away is a business decision about a supplier: a person makes it (P7).
+        return (decision.model_copy(update={"action": "escalate", "reasoning": decision.reasoning +
+                                            " [Guardrail: no blocking finding, so a person decides instead of an auto-reject.]"}),
+                "Model rejected an invoice with no blocking findings; overridden to escalate (P7)")
     if decision.action != "approve":
         return decision, None
     forced = sorted({i.code for i in issues} & MUST_ESCALATE)

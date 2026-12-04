@@ -198,7 +198,7 @@ const money = (n, cur = "USD") => {
 };
 const LABEL = { paid: "Paid", rejected: "Rejected", needs_review: "Needs review", failed: "Failed" };
 let state = { runs: [] }, selected = null, filter = "all", busy = false, picked = null, model = null;
-const MODEL_INFO = { grok: ["Grok 4.7", "xAI · the brief's default"], claude: ["Claude Opus 5.5", "Anthropic"],
+const MODEL_INFO = { grok: ["Grok 4.20", "xAI · fast, the brief's default"], claude: ["Claude Opus 5.5", "Anthropic"],
                      offline: ["Offline", "rules only · no model, instant"] };
 
 function chooseModel(m) {
@@ -339,7 +339,7 @@ let tick = null;
 function setBusy(msg, label) {  // a live "Processing ... 12.3s on Grok 4.7" line; the clock restarts per invoice
   const started = Date.now();
   msg.innerHTML = `<div class="top"><span><span class="spin"></span> ${esc(label)}</span><b class="timer">0.0s</b></div>
-    <div class="meta">on ${MODEL_INFO[model][0]}${model === "grok" ? " · a reasoning model, can take a few minutes on risky invoices" : ""}</div>`;
+    <div class="meta">on ${MODEL_INFO[model][0]}</div>`;
   clearInterval(tick);
   tick = setInterval(() => { const t = msg.querySelector(".timer"); if (t) t.textContent = secs(Date.now() - started); }, 100);
   $("list").prepend(msg);

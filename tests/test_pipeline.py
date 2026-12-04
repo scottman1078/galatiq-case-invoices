@@ -140,6 +140,20 @@ def test_guardrail_rejects_model_escalating_a_blocked_invoice(conn):
     assert decision.action == "reject"
 
 
+def test_guardrail_escalates_model_rejecting_without_a_blocking_finding(conn):
+    issues = [Issue(code="non_usd_currency", severity=Severity.review, message="EUR")]
+    llm = FakeLLM(Decision(action="reject", reasoning="no FX rail"), Critique(agrees=True))
+    decision, _ = approval.approve(_inv(), issues, conn, llm, noop)
+    assert decision.action == "escalate"
+
+
+def test_agents_are_told_todays_date(conn):
+    from datetime import date
+    llm = FakeLLM(Decision(action="approve", reasoning="clean"))
+    approval.approve(_inv(), [], conn, llm, noop)
+    assert f"TODAY: {date.today().isoformat()}" in llm.prompts[0]
+
+
 def test_guardrail_escalates_model_approving_an_unknown_vendor(conn):
     issues = [Issue(code="unknown_vendor", severity=Severity.review, message="not on file")]
     llm = FakeLLM(Decision(action="approve", reasoning="fine"), Critique(agrees=True))

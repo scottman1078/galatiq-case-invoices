@@ -10,7 +10,7 @@ python -m venv .venv && source .venv/bin/activate && pip install -r requirements
 python main.py --all --model offline        # all 20 sample files, no API key needed, under a second
 python main.py --invoice_path=data/invoices/invoice_1003.txt --model grok   # needs XAI_API_KEY
 python main.py --serve                       # web UI on http://localhost:8000
-python -m pytest                             # 28 tests, offline
+python -m pytest                             # 30 tests, offline
 python -m evals.run --model grok             # scores the system against expected outcomes
 ```
 
@@ -37,7 +37,7 @@ Measured on the 20 sample files. Acme's numbers come from the brief; the prototy
 
 | | Today (brief) | Prototype |
 |---|---|---|
-| Time to process one invoice | 5 days of manual handling | about 16 seconds with Claude; about 10 ms offline |
+| Time to process one invoice | 5 days of manual handling | about 7 seconds on Grok, 16 on Claude; about 10 ms offline |
 | Errors | 30% error rate, found late or not at all | 15 of 20 files had at least one problem, every one flagged before money moved |
 | Who touches it | Staff extract, check and chase approvals on every invoice | 15 of 20 decided with no person (14 with Claude, which also held INV-1004); the rest go to a person with the evidence laid out |
 | Wrong payments | Not measured | 0 unsafe payments and 0 overpayments across every eval run |
@@ -132,7 +132,7 @@ corrected invoice.
 
 ## Models
 
-`--model grok` (xAI, the default when `XAI_API_KEY` is set), `--model claude`, or `--model offline`.
+`--model grok` (xAI, the default when `XAI_API_KEY` is set; `grok-4.20-0309-non-reasoning` unless `GROK_MODEL` says otherwise), `--model claude`, or `--model offline`.
 Agents call one interface (`acme_ap/llm.py`) with two methods, `structured()` and `tool_loop()`, so the
 model is a setting, not a rewrite. Offline mode runs every agent's rule-based path. It exists so the
 system runs and the tests pass with no key and no network, and because it is the fallback when a model
@@ -152,7 +152,7 @@ exits 1 if either is not zero. It does not yet cover human resolutions or concur
 |---|---|---|---|---|---|
 | offline (rules only) | 20 / 20 | 100% | 0 | 0 | 0.1 s |
 | Claude Opus 5.5 | 20 / 20 | 100% | 0 | 89 | 314 s (about 16 s per invoice) |
-| Grok 4.7 | full run in progress; verified live on INV-1003 (rejected, 2 critique rounds, 8 model calls) | | | | |
+| Grok 4.20 (non-reasoning, the default) | 20 / 20 | 100% | 0 | 104 | 140 s (about 7 s per invoice) |
 
 On its first run, Claude disagreed with my expected answers once. The brief lists INV-1004 as a normal
 invoice; Claude escalated it because the vendor's address is 742 Evergreen Terrace, Springfield (the
@@ -163,6 +163,13 @@ disagreement and decide whether it is a bug or a better answer. A second run sco
 item, a blocking finding) instead of rejecting it, so blocking findings now always reject; and the critic
 could not see the VP agent's tool results, so it called accurate stock figures "unverifiable". The critic now
 gets the same evidence the VP agent saw.
+
+**Choosing the Grok model was an eval decision, not a guess.** The same fraud invoice (INV-1003) took 8 s on
+`grok-4.20-0309-non-reasoning`, 29 s on `grok-4.5`, 55 s on `grok-4.6` and about 4 minutes on `grok-4.7`, and
+all four rejected it correctly. The fast model's first full run scored 18 / 20, and both misses were real
+bugs, now fixed: the agents were never told today's date, so the model read a January 2026 invoice as
+future-dated; and it rejected the euro invoice instead of sending it to a person, so the policy and a
+guardrail now say reject only on a blocking finding. After the fixes: 20 / 20. `GROK_MODEL` selects another.
 
 ## What I cut, and what production needs
 
@@ -192,7 +199,7 @@ acme_ap/config.py       approval policy P1-P7 and thresholds
 acme_ap/db.py           SQLite: inventory, vendor master, payment ledger, runs
 acme_ap/server.py       web UI backend (standard library)
 ui/index.html           web UI
-tests/                  28 offline tests: every sample file, parsers, the self-correction and critique
+tests/                  30 offline tests: every sample file, parsers, the self-correction and critique
                         loops and guardrails (scripted model), payment safety, human review
 evals/                  expected outcomes and the eval runner
 ```

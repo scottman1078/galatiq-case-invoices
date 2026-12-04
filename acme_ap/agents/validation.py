@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 
 from .. import db
 from ..config import (BASE_CURRENCY, MONEY_TOLERANCE, NEAR_THRESHOLD_BAND, PRICE_VARIANCE_REVIEW,
@@ -185,7 +185,7 @@ def risk_review(inv: Invoice, raw_text: str, rule_issues: list[Issue], llm, log)
         return []
     known = "\n".join(f"- {i.code}: {i.message}" for i in rule_issues) or "- none"
     try:
-        review = llm.structured(RISK_SYSTEM, f"DOCUMENT:\n{raw_text}\n\nEXTRACTED:\n{inv.model_dump_json()}\n\n"
+        review = llm.structured(RISK_SYSTEM, f"TODAY: {date.today().isoformat()}\n\nDOCUMENT:\n{raw_text}\n\nEXTRACTED:\n{inv.model_dump_json()}\n\n"
                                              f"RULE FINDINGS ALREADY RAISED:\n{known}", RiskReview)
     except Exception as exc:  # the rule findings still stand; record that the extra review did not run
         log("validation", f"Risk review skipped: {type(exc).__name__}: {exc}")

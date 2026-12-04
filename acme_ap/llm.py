@@ -118,7 +118,9 @@ class Claude:
 
 
 class Grok:
-    """xAI's API is OpenAI-compatible, so the OpenAI SDK talks to it with a different base URL."""
+    """xAI's API is OpenAI-compatible, so the OpenAI SDK talks to it with a different base URL.
+    Default model: the fast non-reasoning Grok. It scored 20/20 on the evals at ~7 s an invoice; the
+    reasoning models took 30 s to 4 min on the same invoice. Set GROK_MODEL to use another."""
 
     def __init__(self, model: str | None = None):
         from openai import OpenAI
@@ -127,7 +129,7 @@ class Grok:
         if not key:
             raise LLMError("XAI_API_KEY is not set")
         self.client = OpenAI(api_key=key, base_url=os.environ.get("XAI_BASE_URL", "https://api.x.ai/v1"))
-        self.model = model or os.environ.get("GROK_MODEL", "grok-4.7")
+        self.model = model or os.environ.get("GROK_MODEL", "grok-4.20-0309-non-reasoning")
         self.name = f"grok:{self.model}"
         self.usage = Usage()
 
