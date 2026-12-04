@@ -97,6 +97,9 @@
   .menu .opt small { color: var(--muted); font-weight: 400; }
   .modelpick .menu { right: auto; min-width: 320px; }
   .modelpick .opt { gap: 16px; white-space: nowrap; }
+  .timer { font-variant-numeric: tabular-nums; color: var(--accent); }
+  .item.busy { background: #f5f7ff; cursor: default; }
+  .took { font-size: 13px; color: var(--muted); margin: 2px 0 6px; } .took b { color: var(--ink); }
   .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; display: grid;
           place-items: center; font-weight: 800; font-size: 14px; }
   .kpi.good b { color: var(--paid); } .kpi.stop b { color: var(--rej); } .kpi.wait b { color: var(--rev); }
@@ -255,7 +258,8 @@ function render() {
     return `<div class="item s-${r.status} ${selected === r.run_id ? "sel" : ""}" data-id="${r.run_id}">
       <div class="top"><b>${esc(inv.invoice_number || r.source_file.split("/").pop())}</b><span class="status ${r.status}">${LABEL[r.status]}</span></div>
       <div class="top"><span>${esc(inv.vendor || "Unknown vendor")}</span><span>${money(inv.total, inv.currency || "USD")}</span></div>
-      <div class="meta">${esc(r.source_file.split("/").pop())}${top ? " · " + esc(top.code.replaceAll("_", " ")) : ""}</div></div>`;
+      <div class="meta">${esc(r.source_file.split("/").pop())}${top ? " · " + esc(top.code.replaceAll("_", " ")) : ""}</div>
+      <div class="meta">⏱ ${secs(r.duration_ms)} · ${esc(modelLabel(r.model))}</div></div>`;
   }).join("") : `<div class="empty" style="padding:30px">Nothing here yet.</div>`;
   if (selected) showDetail(runs.find((r) => r.run_id === selected));
 }
@@ -271,6 +275,7 @@ function showDetail(r) {
   $("detail").innerHTML = `
     <div class="head"><div>
         <h2>${esc(inv.invoice_number || "Unreadable invoice")} <span class="status ${r.status}">${LABEL[r.status]}</span></h2>
+        <div class="took">Processed in <b>${secs(r.duration_ms)}</b> on ${esc(modelLabel(r.model))} · ${r.llm_calls} model call${r.llm_calls === 1 ? "" : "s"}</div>
         <div>${esc(inv.vendor || "Vendor unknown")}${inv.revision ? ` · revision ${esc(inv.revision)}` : ""}</div>
         <div class="sub" style="color:var(--muted)">Issued ${esc(inv.invoice_date || "–")} · due ${esc(inv.due_date || "–")} · ${esc(inv.payment_terms || "no terms")} · ${esc(r.source_file.split("/").pop())}</div>
       </div><div class="amount">${money(inv.total, cur)}</div></div>
@@ -327,12 +332,26 @@ async function runFile(name) {
   selected = r.run_id; await load(); return r;
 }
 
+const secs = (ms) => (ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
+const modelLabel = (name) => ({ offline: "Offline" }[name] || (name.startsWith("grok") ? "Grok " + name.split("grok-")[1] : "Claude " + name.split("claude-")[1]?.replace("opus-", "Opus ").replace("-", ".")));
+
+let tick = null;
+function setBusy(msg, label) {  // a live "Processing ... 12.3s on Grok 4.7" line; the clock restarts per invoice
+  const started = Date.now();
+  msg.innerHTML = `<div class="top"><span><span class="spin"></span> ${esc(label)}</span><b class="timer">0.0s</b></div>
+    <div class="meta">on ${MODEL_INFO[model][0]}${model === "grok" ? " · a reasoning model, can take a few minutes on risky invoices" : ""}</div>`;
+  clearInterval(tick);
+  tick = setInterval(() => { const t = msg.querySelector(".timer"); if (t) t.textContent = secs(Date.now() - started); }, 100);
+  $("list").prepend(msg);
+}
+
 async function withBusy(label, fn) {
   if (busy) return; busy = true;
   document.querySelectorAll("button").forEach((b) => (b.disabled = true));
-  const msg = document.createElement("div"); msg.className = "item"; msg.innerHTML = `<span><span class="spin"></span> ${esc(label)}</span>`;
-  $("list").prepend(msg);
+  const msg = document.createElement("div"); msg.className = "item busy";
+  setBusy(msg, label);
   try { await fn(msg); } catch (e) { toast(e.message); }
+  clearInterval(tick);
   busy = false; document.querySelectorAll("button").forEach((b) => (b.disabled = false)); await load();
 }
 
@@ -348,7 +367,7 @@ $("run").onclick = () => withBusy(`Processing ${picked}…`, async () => {
 document.addEventListener("click", (e) => { if (e.target.id === "herorun") $("runall").click(); });
 $("runall").onclick = () => withBusy("Processing all samples…", async (msg) => {
   for (const [i, s] of state.samples.entries()) {
-    msg.innerHTML = `<span><span class="spin"></span> ${i + 1}/${state.samples.length} ${esc(s)}</span>`; $("list").prepend(msg);
+    setBusy(msg, `${i + 1}/${state.samples.length} ${s}`);
     await runFile(s);
   }
   toast("Batch complete");
