@@ -21,8 +21,9 @@ data), alongside the readable console output; `--json` prints each final result 
 
 ## What it looks like
 
-All 20 sample invoices processed on Claude. The fraud invoice: every agent's step, the decision with the
-policy rules it relied on, and the findings behind it.
+The fraud invoice: each agent's step as a pipeline, the decision with the policy rules it relied on (hover
+a rule for its text), and the findings behind it. The model is chosen per invoice from the header; the UI
+follows the system light or dark setting.
 
 ![Rejected fraud invoice in the Acme AP UI](docs/screenshot-fraud.png)
 
@@ -151,7 +152,7 @@ exits 1 if either is not zero. It does not yet cover human resolutions or concur
 | Run | Decisions | Findings | Unsafe payments | Model calls | Time |
 |---|---|---|---|---|---|
 | offline (rules only) | 20 / 20 | 100% | 0 | 0 | 0.1 s |
-| Claude Opus 5.5 | 20 / 20 | 100% | 0 | 89 | 314 s (about 16 s per invoice) |
+| Claude Opus 5.5 | 20 / 20 | 100% | 0 | 86 | 301 s (about 15 s per invoice) |
 | Grok 4.20 (non-reasoning, the default) | 20 / 20 | 100% | 0 | 104 | 140 s (about 7 s per invoice) |
 
 On its first run, Claude disagreed with my expected answers once. The brief lists INV-1004 as a normal

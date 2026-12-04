@@ -4,217 +4,396 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Acme AP · Invoice Agents</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f4fd6'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='800' font-size='17' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232f54eb'/%3E%3Cpath d='M9 22l7-13 7 13M11.6 17.5h8.8' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   :root {
-    --bg: #f6f7f9; --panel: #fff; --ink: #14181f; --muted: #6b7280; --line: #e5e7eb;
-    --paid: #0f7b4c; --paid-bg: #e6f4ed; --rej: #b42318; --rej-bg: #fdecea;
-    --rev: #9a5b00; --rev-bg: #fff4e0; --fail: #6b21a8; --fail-bg: #f3e8ff; --accent: #1f4fd6;
+    --bg: #f4f5f8; --panel: #ffffff; --panel-2: #fafbfc; --ink: #0d1321; --ink-2: #384152; --muted: #6b7385;
+    --faint: #9aa1b0; --line: #e7e9ef; --line-2: #f0f1f5;
+    --accent: #2f54eb; --accent-2: #eef2ff; --accent-ink: #1d3bc4;
+    --paid: #0e7a4e; --paid-bg: #e8f6ef; --paid-line: #bfe5d1;
+    --rej: #c0352b; --rej-bg: #fdeeec; --rej-line: #f6c9c4;
+    --rev: #a16207; --rev-bg: #fff6e5; --rev-line: #f3dca8;
+    --fail: #7c3aed; --fail-bg: #f3edff;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
+    --shadow-lg: 0 12px 32px rgba(16, 24, 40, .14), 0 2px 6px rgba(16, 24, 40, .06);
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0e14; --panel: #12161f; --panel-2: #171c27; --ink: #eef1f6; --ink-2: #c9cfda; --muted: #8b93a5;
+      --faint: #5f6779; --line: #232a37; --line-2: #1b212c;
+      --accent: #6b8cff; --accent-2: #1a2342; --accent-ink: #a9bbff;
+      --paid: #4ad295; --paid-bg: #10261c; --paid-line: #1d4a35;
+      --rej: #ff7a6e; --rej-bg: #2a1513; --rej-line: #55241f;
+      --rev: #f2b84b; --rev-bg: #2a200d; --rev-line: #54401a;
+      --fail: #b394ff; --fail-bg: #1f1736;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 16px 40px rgba(0, 0, 0, .5);
+    }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; background: var(--panel);
-           border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 16px; margin: 0; }
-  header .sub { color: var(--muted); }
-  .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: var(--accent); }
-  header .spacer { flex: 1; }
-  button { font: inherit; border: 1px solid var(--line); background: var(--panel); border-radius: 8px;
-           padding: 7px 12px; cursor: pointer; }
-  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  button.good { background: var(--paid); color: #fff; border-color: var(--paid); }
-  button.bad { background: var(--rej); color: #fff; border-color: var(--rej); }
-  button:disabled { opacity: .5; cursor: default; }
-  textarea { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 7px; background: #fff; }
-  .picker { position: relative; flex: 1; min-width: 0; }
-  .picker > button { width: 100%; display: flex; justify-content: space-between; align-items: center; background: #fff; text-align: left; }
-  .picker .caret { color: var(--muted); font-size: 14px; }
-  .menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 320px; overflow: auto;
-          background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 24, 40, .12); padding: 4px; }
-  .menu .opt { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
-  .menu .opt:hover, .menu .opt.on { background: #f0f4ff; }
-  .menu .opt .ext { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 16px 24px 0; }
-  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-  .kpi b { display: block; font-size: 22px; }
-  .kpi span { color: var(--muted); font-size: 12px; }
-  main { display: grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px 24px 24px; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .controls { padding: 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .row select { flex: 1; min-width: 0; }
-  .drop { border: 1px dashed #c7ccd4; border-radius: 8px; padding: 10px; text-align: center; color: var(--muted);
-          cursor: pointer; }
-  .drop.over { border-color: var(--accent); color: var(--accent); background: #f5f7ff; }
-  .filters { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .filters button { padding: 3px 10px; font-size: 12px; border-radius: 999px; }
-  .filters button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  body { margin: 0; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased;
+         font: 14px/1.5 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .num { font-variant-numeric: tabular-nums; }
+  button { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--panel); border-radius: 9px;
+           padding: 8px 14px; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s, transform .05s; }
+  button:hover { border-color: #d5d9e2; background: var(--panel-2); }
+  button:active { transform: translateY(1px); }
+  button:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600;
+                   box-shadow: 0 1px 2px rgba(47, 84, 235, .3), inset 0 1px 0 rgba(255, 255, 255, .15); }
+  button.primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); }
+  button.good { background: var(--paid); color: #fff; border-color: var(--paid); font-weight: 600; }
+  button.bad { background: var(--panel); color: var(--rej); border-color: var(--rej-line); font-weight: 600; }
+  button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  button.ghost:hover { background: var(--line-2); color: var(--ink); }
+  button:disabled { opacity: .45; cursor: default; transform: none; }
+  textarea { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+             background: var(--panel); resize: vertical; }
+  textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+  /* top bar */
+  header { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--panel) 88%, transparent);
+           backdrop-filter: saturate(1.6) blur(12px); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1520px; margin: 0 auto; display: flex; align-items: center; gap: 14px; padding: 12px 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, #3d63ff, #2340c9);
+          display: grid; place-items: center; box-shadow: 0 2px 6px rgba(47, 84, 235, .35); }
+  .brand b { font-size: 15px; letter-spacing: -.01em; }
+  .brand span { color: var(--muted); font-size: 13px; }
+  .divider { width: 1px; height: 22px; background: var(--line); }
+  .spacer { flex: 1; }
+
+  /* menus */
+  .picker { position: relative; min-width: 0; }
+  .picker > button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; }
+  .caret { color: var(--faint); font-size: 11px; transition: transform .15s; }
+  [aria-expanded="true"] .caret { transform: rotate(180deg); }
+  .menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; right: 0; max-height: 340px; overflow: auto;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 6px;
+          animation: pop .12s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
+  .menu .opt { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 10px;
+               border-radius: 8px; cursor: pointer; white-space: nowrap; }
+  .menu .opt:hover { background: var(--line-2); } .menu .opt.on { background: var(--accent-2); color: var(--accent-ink); }
+  .menu .opt small, .menu .opt .ext { color: var(--muted); font-size: 12px; }
+  .menu .opt .ext { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+                    padding: 1px 6px; border-radius: 5px; background: var(--line-2); }
+  .modelpick > button { padding: 6px 12px; background: var(--accent-2); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+  .modelpick > button .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--paid); box-shadow: 0 0 0 3px var(--paid-bg); }
+  .modelpick .menu { right: auto; min-width: 330px; }
+
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 22px 28px 40px; }
+
+  /* KPIs */
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 18px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
+  .kpi .label { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+  .kpi .label i { width: 8px; height: 8px; border-radius: 3px; background: var(--faint); }
+  .kpi b { display: block; font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin: 6px 0 2px; }
+  .kpi .sub { color: var(--muted); font-size: 12.5px; }
+  .kpi .sub em { font-style: normal; color: var(--ink-2); font-weight: 600; }
+  .kpi.good .label i { background: var(--paid); } .kpi.stop .label i { background: var(--rej); }
+  .kpi.wait .label i { background: var(--rev); } .kpi.auto .label i { background: var(--accent); }
+  .meter { height: 6px; border-radius: 99px; background: var(--line-2); overflow: hidden; margin-top: 8px; }
+  .meter span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #5b7cff, var(--accent)); transition: width .4s; }
+
+  main { display: grid; grid-template-columns: 400px 1fr; gap: 18px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+
+  /* left column */
+  .queue { position: sticky; top: 76px; overflow: hidden; }
+  .controls { padding: 14px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row .picker { flex: 1; }
+  .drop { display: flex; align-items: center; gap: 10px; border: 1.5px dashed var(--line); border-radius: 11px; padding: 10px 12px;
+          color: var(--muted); cursor: pointer; font-size: 13px; transition: all .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-2); }
+  .drop svg { flex: none; }
+  .filters { display: flex; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .filters button { padding: 4px 10px; font-size: 12.5px; border-radius: 8px; border-color: transparent; background: transparent; color: var(--muted); }
+  .filters button:hover { background: var(--line-2); color: var(--ink); }
+  .filters button.on { background: var(--ink); color: var(--panel); }
+  .filters .n { opacity: .6; margin-left: 3px; }
   .list { max-height: calc(100vh - 330px); overflow: auto; }
-  .item { padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; display: grid; gap: 2px; }
-  .item:hover { background: #fafbfc; } .item.sel { background: #f0f4ff; }
-  .item .top { display: flex; justify-content: space-between; gap: 8px; }
-  .item .meta { color: var(--muted); font-size: 12px; }
-  .status { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em;
-            padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+  .item { padding: 12px 16px; border-bottom: 1px solid var(--line-2); cursor: pointer; display: grid; gap: 4px;
+          position: relative; transition: background .12s; }
+  .item::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: transparent; }
+  .item.s-paid::before { background: var(--paid); } .item.s-rejected::before { background: var(--rej); }
+  .item.s-needs_review::before { background: var(--rev); } .item.s-failed::before { background: var(--fail); }
+  .item:hover { background: var(--panel-2); }
+  .item.sel { background: var(--accent-2); }
+  .item .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .item .no { font-weight: 650; letter-spacing: -.01em; }
+  .item .amt { font-weight: 600; }
+  .item .vendor { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .meta { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--line-2); color: var(--ink-2); }
+  .item.busy { background: var(--accent-2); cursor: default; }
+  .item.busy::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+                      background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: sweep 1.2s linear infinite; }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  .timer { font-weight: 600; color: var(--accent-ink); }
+
+  .status { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 2px 8px 2px 7px;
+            border-radius: 99px; white-space: nowrap; }
+  .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .paid { color: var(--paid); background: var(--paid-bg); } .rejected { color: var(--rej); background: var(--rej-bg); }
   .needs_review { color: var(--rev); background: var(--rev-bg); } .failed { color: var(--fail); background: var(--fail-bg); }
-  .detail { padding: 20px 24px; min-height: 400px; }
-  .empty { color: var(--muted); text-align: center; padding: 80px 20px; }
-  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-  .head h2 { margin: 0 0 4px; font-size: 20px; }
-  .amount { font-size: 26px; font-weight: 700; text-align: right; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18px; }
-  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 22px 0 8px; }
-  table { width: 100%; border-collapse: collapse; }
-  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+
+  /* detail */
+  .detail { padding: 26px 30px 30px; min-height: 520px; }
+  .eyebrow { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+  .eyebrow .mono { font-family: var(--mono); font-size: 12px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+  .head h2 { margin: 4px 0 10px; font-size: 24px; letter-spacing: -.02em; line-height: 1.2; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; padding: 3px 9px; border-radius: 7px;
+          background: var(--line-2); color: var(--ink-2); }
+  .chip span { color: var(--muted); }
+  .money { text-align: right; flex: none; }
+  .money b { display: block; font-size: 32px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
+  .money .status { margin-top: 8px; }
+  .took { margin-top: 14px; color: var(--muted); font-size: 12.5px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .took b { color: var(--ink-2); font-weight: 600; }
+
+  .pipe { display: grid; grid-template-columns: repeat(4, 1fr); margin: 22px 0 6px; position: relative; }
+  .pipe::before { content: ""; position: absolute; left: 12.5%; right: 12.5%; top: 17px; height: 2px; background: var(--line); }
+  .node { position: relative; text-align: center; padding: 0 8px; }
+  .node .ring { width: 36px; height: 36px; margin: 0 auto 8px; border-radius: 50%; display: grid; place-items: center;
+                font-weight: 700; font-size: 15px; background: var(--panel); border: 2px solid var(--line); color: var(--faint); position: relative; }
+  .node.ok .ring { border-color: var(--paid); color: var(--paid); background: var(--paid-bg); }
+  .node.warn .ring { border-color: var(--rev); color: var(--rev); background: var(--rev-bg); }
+  .node.bad .ring { border-color: var(--rej); color: var(--rej); background: var(--rej-bg); }
+  .node .name { font-weight: 650; font-size: 13.5px; }
+  .node .time { color: var(--faint); font-size: 11.5px; margin-left: 4px; font-weight: 500; }
+  .node .d { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  h3 { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 28px 0 10px; }
+  .decision { display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 16px 18px; border-radius: 13px;
+              border: 1px solid var(--line); background: var(--panel-2); }
+  .decision .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; }
+  .decision.approve { border-color: var(--paid-line); background: color-mix(in srgb, var(--paid-bg) 55%, var(--panel)); }
+  .decision.approve .ic { background: var(--paid-bg); color: var(--paid); }
+  .decision.reject { border-color: var(--rej-line); background: color-mix(in srgb, var(--rej-bg) 55%, var(--panel)); }
+  .decision.reject .ic { background: var(--rej-bg); color: var(--rej); }
+  .decision.escalate { border-color: var(--rev-line); background: color-mix(in srgb, var(--rev-bg) 55%, var(--panel)); }
+  .decision.escalate .ic { background: var(--rev-bg); color: var(--rev); }
+  .decision .title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 650; }
+  .decision p { margin: 6px 0 0; color: var(--ink-2); line-height: 1.6; }
+  .rule { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 5px; background: var(--panel); border: 1px solid var(--line);
+          color: var(--ink-2); cursor: help; }
+
+  .issue { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: start; padding: 11px 14px;
+           border: 1px solid var(--line); border-radius: 11px; margin-bottom: 8px; background: var(--panel); }
+  .issue .sev { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+  .issue.block .sev { background: var(--rej-bg); color: var(--rej); } .issue.review .sev { background: var(--rev-bg); color: var(--rev); }
+  .issue.info .sev { background: var(--line-2); color: var(--muted); }
+  .issue .what { font-weight: 600; font-size: 13.5px; }
+  .issue .why { color: var(--ink-2); font-size: 13px; }
+  .issue .side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .issue code { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .src-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: var(--line-2); color: var(--muted); }
+  .src-tag.agent { background: var(--accent-2); color: var(--accent-ink); }
+  .notes { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; padding: 8px 14px; color: var(--muted); font-size: 12.5px;
+           border-left: 2px solid var(--line); }
+  .notes b { color: var(--ink-2); font-weight: 600; }
+  .clean { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 11px; background: var(--paid-bg); color: var(--paid); font-weight: 600; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  td, th { text-align: left; padding: 9px 4px; border-bottom: 1px solid var(--line-2); }
   th { color: var(--muted); font-weight: 500; font-size: 12px; } td.n, th.n { text-align: right; }
-  .issue { display: flex; gap: 10px; padding: 8px 10px; border-radius: 8px; margin-bottom: 6px; }
-  .issue.block { background: var(--rej-bg); } .issue.review { background: var(--rev-bg); } .issue.info { background: #f3f4f6; }
-  .issue code { font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .issue .src { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
-  .decision { border-left: 4px solid var(--accent); background: #f8faff; padding: 12px 14px; border-radius: 6px; }
-  .decision.reject { border-color: var(--rej); background: #fff8f7; }
-  .decision.escalate { border-color: var(--rev); background: #fffaf0; }
-  .decision.approve { border-color: var(--paid); background: #f4fbf7; }
-  .chip { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #e5e7eb; margin-right: 4px; }
-  .timeline { list-style: none; margin: 0; padding: 0; }
-  .timeline li { display: grid; grid-template-columns: 90px 1fr 60px; gap: 10px; padding: 6px 0;
-                 border-bottom: 1px dashed var(--line); font-size: 13px; }
-  .timeline .stage { font-weight: 600; text-transform: capitalize; }
-  .timeline .ms { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-  .reviewbox { margin-top: 16px; padding: 14px; border: 1px solid #f1d8a8; background: var(--rev-bg); border-radius: 10px; }
-  .reviewbox textarea { width: 100%; min-height: 54px; margin: 8px 0; }
-  pre { background: #f6f7f9; padding: 12px; border-radius: 8px; overflow: auto; max-height: 260px; font-size: 12px; }
-  .toast { position: fixed; bottom: 20px; right: 20px; background: var(--ink); color: #fff; padding: 10px 14px;
-           border-radius: 8px; opacity: 0; transition: opacity .2s; }
-  .toast.show { opacity: 1; }
-  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #cbd5e1; border-top-color: var(--accent);
-          border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
+  tr.sum td { border: 0; padding-top: 6px; padding-bottom: 2px; color: var(--muted); }
+  tr.total td { border-top: 1px solid var(--line); padding-top: 10px; font-weight: 700; color: var(--ink); font-size: 15px; }
+  td .tag { margin-left: 6px; }
+
+  .timeline { list-style: none; margin: 0; padding: 0 0 0 4px; }
+  .timeline li { position: relative; padding: 0 0 14px 22px; font-size: 13px; }
+  .timeline li::before { content: ""; position: absolute; left: 3px; top: 8px; bottom: -4px; width: 2px; background: var(--line-2); }
+  .timeline li:last-child::before { display: none; }
+  .timeline li::after { content: ""; position: absolute; left: 0; top: 4px; width: 8px; height: 8px; border-radius: 50%;
+                        background: var(--panel); border: 2px solid var(--faint); }
+  .timeline li.tool::after { border-color: var(--accent); } .timeline li.guardrail::after { border-color: var(--rej); background: var(--rej); }
+  .timeline li.payment::after { border-color: var(--paid); }
+  .timeline .h { display: flex; justify-content: space-between; gap: 10px; }
+  .timeline .stage { font-weight: 650; text-transform: capitalize; font-size: 12.5px; }
+  .timeline .ms { color: var(--faint); font-size: 12px; }
+  .timeline .msg { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .timeline .msg.open { -webkit-line-clamp: unset; }
+  .runid { color: var(--faint); font-size: 12px; margin-top: 4px; }
+
+  details.doc { margin-top: 26px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  details.doc summary { cursor: pointer; padding: 12px 16px; font-weight: 600; color: var(--ink-2); list-style: none; display: flex; justify-content: space-between; }
+  details.doc summary::-webkit-details-marker { display: none; }
+  details.doc summary::after { content: "Show"; color: var(--accent-ink); font-weight: 500; font-size: 13px; }
+  details.doc[open] summary::after { content: "Hide"; }
+  pre { margin: 0; background: var(--panel-2); padding: 16px; overflow: auto; max-height: 340px; font: 12px/1.6 var(--mono);
+        color: var(--ink-2); border-top: 1px solid var(--line); }
+
+  .reviewbox { margin-top: 20px; padding: 16px 18px; border: 1px solid var(--rev-line); border-radius: 14px;
+               background: linear-gradient(180deg, var(--rev-bg), color-mix(in srgb, var(--rev-bg) 35%, var(--panel))); }
+  .reviewbox .t { font-weight: 650; } .reviewbox .s { color: var(--ink-2); font-size: 13px; }
+  .reviewbox textarea { width: 100%; min-height: 64px; margin: 12px 0 10px; }
+  .reviewbox .note { color: var(--muted); font-size: 13px; }
+
+  /* empty state */
+  .hero { text-align: center; padding: 56px 24px 48px; }
+  .hero .kicker { display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent-ink); background: var(--accent-2);
+                  padding: 4px 10px; border-radius: 99px; margin-bottom: 14px; }
+  .hero h2 { font-size: 28px; letter-spacing: -.025em; margin: 0 0 8px; }
+  .hero > p { color: var(--muted); margin: 0 auto 32px; max-width: 560px; }
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 32px; text-align: left; }
+  .flow .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 16px; position: relative; }
+  .flow .card .n { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 13px;
+                   background: var(--accent-2); color: var(--accent-ink); margin-bottom: 10px; }
+  .flow .card b { display: block; margin-bottom: 4px; }
+  .flow .card span { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .flow .card:not(:last-child)::after { content: "→"; position: absolute; right: -12px; top: 18px; color: var(--faint); font-size: 14px; }
+  button.big { padding: 12px 22px; font-size: 15px; border-radius: 11px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 12px; }
+
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 12px); background: var(--ink); color: var(--panel);
+           padding: 10px 16px; border-radius: 11px; opacity: 0; transition: all .2s; box-shadow: var(--shadow-lg); font-weight: 500; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+          border-top-color: var(--accent); border-radius: 50%; animation: s .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
   @keyframes s { to { transform: rotate(360deg); } }
-  .modelpick { flex: 0 0 auto; min-width: 190px; }
-  .modelpick > button { padding: 5px 10px; background: #eef2ff; border-color: #dbe4ff; color: var(--accent); font-weight: 600; }
-  .menu .opt small { color: var(--muted); font-weight: 400; }
-  .modelpick .menu { right: auto; min-width: 320px; }
-  .modelpick .opt { gap: 16px; white-space: nowrap; }
-  .timer { font-variant-numeric: tabular-nums; color: var(--accent); }
-  .item.busy { background: #f5f7ff; cursor: default; }
-  .took { font-size: 13px; color: var(--muted); margin: 2px 0 6px; } .took b { color: var(--ink); }
-  .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; display: grid;
-          place-items: center; font-weight: 800; font-size: 14px; }
-  .kpi.good b { color: var(--paid); } .kpi.stop b { color: var(--rej); } .kpi.wait b { color: var(--rev); }
-  .kpi i { font-style: normal; font-weight: 600; color: var(--ink); }
-  .item { border-left: 3px solid transparent; }
-  .item.s-paid { border-left-color: var(--paid); } .item.s-rejected { border-left-color: var(--rej); }
-  .item.s-needs_review { border-left-color: #e8a33d; } .item.s-failed { border-left-color: var(--fail); }
-  .hero { text-align: center; padding: 48px 24px; }
-  .hero h2 { font-size: 22px; margin: 0 0 28px; }
-  .flow { display: flex; align-items: stretch; gap: 8px; margin-bottom: 28px; }
-  .flow .node { flex: 1; background: #f8faff; border: 1px solid #dbe4ff; border-radius: 12px; padding: 14px; text-align: left; }
-  .flow .node b { display: block; margin-bottom: 6px; color: var(--accent); }
-  .flow .node span { color: var(--muted); font-size: 13px; }
-  .flow .arrow { align-self: center; color: #9aa7c7; font-size: 20px; }
-  button.big { padding: 11px 20px; font-size: 15px; }
-  .hint { color: var(--muted); font-size: 13px; }
-  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 18px 0 4px; }
-  .step { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; position: relative; }
-  .step .t { display: flex; justify-content: space-between; font-weight: 600; }
-  .step .t small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
-  .step .d { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .step.ok { border-color: #b7e0c8; background: #f6fbf8; } .step.warn { border-color: #f1d8a8; background: #fffaf0; }
-  .step.bad { border-color: #f5c2bd; background: #fff8f7; } .step.idle { opacity: .5; }
-  .step .ic { display: inline-block; width: 18px; }
-  @media (max-width: 900px) {
-    .flow { flex-direction: column; } .flow .arrow { transform: rotate(90deg); } .steps { grid-template-columns: repeat(2, 1fr); }
-    main { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; }
+
+  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, 1fr); } main { grid-template-columns: 340px 1fr; } }
+  @media (max-width: 860px) {
+    .bar, .wrap { padding-left: 16px; padding-right: 16px; } .brand span, .divider { display: none; }
+    .kpis { grid-template-columns: repeat(2, 1fr); } main, .grid2 { grid-template-columns: 1fr; } .queue { position: static; }
+    .flow { grid-template-columns: 1fr 1fr; } .flow .card::after { display: none; } .pipe { grid-template-columns: repeat(2, 1fr); row-gap: 16px; }
+    .pipe::before { display: none; } .head { flex-direction: column; } .money { text-align: left; }
   }
 </style>
 </head>
 <body>
 <header>
-  <span class="logo">A</span><h1>Acme AP</h1><span class="sub">Invoice agents</span><div class="picker modelpick">
-    <button type="button" id="modelbtn" aria-haspopup="listbox"><span id="modelname">…</span><span class="caret">▾</span></button>
-    <div class="menu" id="modelmenu" role="listbox" hidden></div>
+  <div class="bar">
+    <div class="brand">
+      <span class="logo"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 13L8 3l5 10M4.9 9.6h6.2" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <b>Acme AP</b><span>Invoice agents</span>
+    </div>
+    <span class="divider"></span>
+    <div class="picker modelpick">
+      <button type="button" id="modelbtn" aria-haspopup="listbox" aria-expanded="false"><span class="dot"></span><span id="modelname">…</span><span class="caret">▼</span></button>
+      <div class="menu" id="modelmenu" role="listbox" hidden></div>
+    </div>
+    <span class="spacer"></span>
+    <button class="ghost" id="reset" title="Clear payments and runs, reseed inventory">Reset demo</button>
   </div>
-  <span class="spacer"></span>
-  <button id="reset" title="Clear payments and runs, reseed inventory">Reset demo</button>
 </header>
 
-<section class="kpis">
-  <div class="kpi"><b id="k-total">0</b><span>Invoices processed</span></div>
-  <div class="kpi good"><b id="k-paid">$0</b><span>Paid (USD)</span></div>
-  <div class="kpi stop"><b id="k-stop">$0</b><span>Stopped: <i id="k-rej">0</i> invoices not paid</span></div>
-  <div class="kpi wait"><b id="k-rev">0</b><span>Waiting for a person</span></div>
-  <div class="kpi"><b id="k-auto">–</b><span>Handled with no person · <i id="k-time">–</i> median</span></div>
-</section>
+<div class="wrap">
+  <section class="kpis">
+    <div class="kpi"><div class="label"><i></i>Invoices processed</div><b class="num" id="k-total">0</b><div class="sub"><em id="k-time">–</em> median per invoice</div></div>
+    <div class="kpi good"><div class="label"><i></i>Paid</div><b class="num" id="k-paid">$0</b><div class="sub">USD, sent at most once</div></div>
+    <div class="kpi stop"><div class="label"><i></i>Stopped before payment</div><b class="num" id="k-stop">$0</b><div class="sub"><em id="k-rej">0</em> invoices refused</div></div>
+    <div class="kpi wait"><div class="label"><i></i>Waiting for you</div><b class="num" id="k-rev">0</b><div class="sub">with the evidence laid out</div></div>
+    <div class="kpi auto"><div class="label"><i></i>Handled with no person</div><b class="num" id="k-auto">–</b><div class="meter"><span id="k-meter" style="width:0"></span></div></div>
+  </section>
 
-<main>
-  <section class="panel">
-    <div class="controls">
-      <div class="row">
-        <div class="picker">
-          <button type="button" id="pickbtn" aria-haspopup="listbox" aria-expanded="false"><span id="picked">Loading…</span><span class="caret">▾</span></button>
-          <div class="menu" id="menu" role="listbox" hidden></div>
+  <main>
+    <section class="panel queue">
+      <div class="controls">
+        <div class="row">
+          <div class="picker">
+            <button type="button" id="pickbtn" aria-haspopup="listbox" aria-expanded="false"><span id="picked">Loading…</span><span class="caret">▼</span></button>
+            <div class="menu" id="menu" role="listbox" hidden></div>
+          </div>
+          <button class="primary" id="run">Process</button>
         </div>
-        <button class="primary" id="run">Process</button>
+        <div class="row">
+          <button id="runall" style="flex:1">Process all sample invoices</button>
+        </div>
+        <label class="drop" id="drop">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
+          <span>Drop an invoice or <u>browse</u> · PDF, TXT, JSON, CSV, XML</span>
+          <input type="file" id="file" hidden accept=".pdf,.txt,.json,.csv,.xml,.eml">
+        </label>
       </div>
-      <div class="row">
-        <button id="runall" style="flex:1">Process all sample invoices</button>
-      </div>
-      <label class="drop" id="drop">Drop an invoice here or click to upload (PDF, TXT, JSON, CSV, XML)
-        <input type="file" id="file" hidden accept=".pdf,.txt,.json,.csv,.xml,.eml">
-      </label>
-    </div>
-    <div class="filters" id="filters"></div>
-    <div class="list" id="list"></div>
-  </section>
+      <div class="filters" id="filters"></div>
+      <div class="list" id="list"></div>
+    </section>
 
-  <section class="panel detail" id="detail">
-    <div class="hero">
-      <h2>Four agents between an invoice and your bank account</h2>
-      <div class="flow">
-        <div class="node"><b>1 · Read</b><span>Ingestion agent pulls vendor, items and totals from any format, and re-reads when its answer disagrees with the document</span></div>
-        <div class="arrow">→</div>
-        <div class="node"><b>2 · Check</b><span>25 rule checks against inventory, vendors and the payment ledger, plus a risk agent reading for what rules miss</span></div>
-        <div class="arrow">→</div>
-        <div class="node"><b>3 · Decide</b><span>VP agent looks things up and decides; an auditor agent challenges it; code guardrails have the last word</span></div>
-        <div class="arrow">→</div>
-        <div class="node"><b>4 · Pay or hold</b><span>Pays at most once, logs every rejection, and sends anything uncertain to you</span></div>
+    <section class="panel detail" id="detail">
+      <div class="hero">
+        <span class="kicker">Multi-agent accounts payable</span>
+        <h2>Four agents between an invoice and the bank</h2>
+        <p>Every invoice is read, checked, decided and paid, or held for you with the reasons. Nothing is paid twice, and nothing risky is paid without a person.</p>
+        <div class="flow">
+          <div class="card"><div class="n">1</div><b>Read</b><span>Pulls vendor, items and totals from any format, and re-reads when its answer disagrees with the document.</span></div>
+          <div class="card"><div class="n">2</div><b>Check</b><span>25 rule checks against inventory, vendors and the payment ledger, plus a risk agent for what rules miss.</span></div>
+          <div class="card"><div class="n">3</div><b>Decide</b><span>A VP agent looks things up and decides. An auditor agent challenges it. Code guardrails have the last word.</span></div>
+          <div class="card"><div class="n">4</div><b>Pay or hold</b><span>Pays at most once, logs every rejection, and sends anything uncertain to you.</span></div>
+        </div>
+        <button class="primary big" id="herorun">Process all 20 sample invoices</button>
+        <p class="hint">Or pick one on the left, or drop in your own file.</p>
       </div>
-      <button class="primary big" id="herorun">Process all 20 sample invoices</button>
-      <p class="hint">Or pick one on the left, or drop in your own file.</p>
-    </div>
-  </section>
-</main>
+    </section>
+  </main>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const money = (n, cur = "USD") => {
+const money = (n, cur = "USD", digits = 2) => {
   if (n == null) return "–";
-  try { return new Intl.NumberFormat("en-US", { style: "currency", currency: cur }).format(n); }
-  catch { return `${esc(cur)} ${Number(n).toFixed(2)}`; }  // a bad currency code must not break the list
+  try { return new Intl.NumberFormat("en-US", { style: "currency", currency: cur, maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n); }
+  catch { return `${esc(cur)} ${Number(n).toFixed(digits)}`; }  // a bad currency code must not break the list
 };
+const secs = (ms) => (ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const LABEL = { paid: "Paid", rejected: "Rejected", needs_review: "Needs review", failed: "Failed" };
-let state = { runs: [] }, selected = null, filter = "all", busy = false, picked = null, model = null;
-const MODEL_INFO = { grok: ["Grok 4.20", "xAI · fast, the brief's default"], claude: ["Claude Opus 5.5", "Anthropic"],
+const MODEL_INFO = { grok: ["Grok 4.20 Fast", "xAI · the brief's default"], claude: ["Claude Opus 5.5", "Anthropic"],
                      offline: ["Offline", "rules only · no model, instant"] };
+const modelLabel = (name) => {
+  if (name === "offline") return "Offline";
+  const id = name.split(":").pop();
+  if (id === "grok-4.20-0309-non-reasoning") return "Grok 4.20 Fast";
+  if (id.startsWith("grok-")) return "Grok " + id.slice(5);
+  return "Claude " + id.replace("claude-", "").replace(/^(\w)/, (c) => c.toUpperCase()).replace("-", " ").replace("-", ".");
+};
+// Policy rules from acme_ap/config.py, shown when hovering a rule chip.
+const POLICY = {
+  P1: "Never pay an invoice with a blocking finding", P2: "Over $10,000: every finding cited, decision must pass an independent critique",
+  P3: "Pressure tactics and unknown vendors are fraud signals: never approve on them", P4: "A revision or re-send of a paid invoice goes to a person",
+  P5: "Prices over catalog, non-USD and impossible dates need review", P6: "Just under the threshold gets the same scrutiny as over it",
+  P7: "When in doubt, a person decides",
+};
+const ISSUE_TITLE = {
+  missing_vendor: "Vendor missing", missing_invoice_number: "Invoice number missing", missing_total: "Total missing",
+  nonpositive_total: "Total is zero or negative", no_line_items: "No line items", nonpositive_quantity: "Invalid quantity",
+  nonpositive_price: "Invalid price", invalid_currency: "Invalid currency", non_usd_currency: "Foreign currency",
+  unread_line: "Unreadable line", missing_due_date: "Due date missing", unreadable_due_date: "Due date is not a date",
+  due_before_invoice: "Due before issued", terms_mismatch: "Due date contradicts terms", line_amount_mismatch: "Line doesn't add up",
+  subtotal_mismatch: "Subtotal doesn't add up", total_mismatch: "Total doesn't add up", unknown_item: "Unknown item",
+  item_name_normalized: "Item name normalized", zero_stock_item: "Zero-stock item", exceeds_stock: "More than we stock",
+  price_above_catalog: "Price above catalog", unknown_vendor: "Vendor not on file", duplicate_paid: "Duplicate payment",
+  revision_of_paid: "Revision of a paid invoice", duplicate_pending: "Already in the review queue", near_threshold: "Just under the VP threshold",
+  over_threshold: "Over the VP threshold", pressure_language: "Pressure tactics", extraction_disagreement: "Model and rules disagree",
+  model_unavailable: "Model unavailable", risk_review_unavailable: "Risk review skipped", unreadable: "File could not be read",
+};
+const titleFor = (code) => ISSUE_TITLE[code] || code.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+
+let state = { runs: [] }, selected = null, filter = "all", busy = false, picked = null, model = null;
 
 function chooseModel(m) {
-  model = m; $("modelname").textContent = "Model: " + MODEL_INFO[m][0];
+  model = m; $("modelname").textContent = MODEL_INFO[m][0];
   $("modelmenu").innerHTML = state.models.map((x) => `<div class="opt ${x === model ? "on" : ""}" role="option" data-m="${x}">
     <span>${MODEL_INFO[x][0]}</span><small>${MODEL_INFO[x][1]}</small></div>`).join("");
 }
-
 function pick(name) {
   picked = name; $("picked").textContent = name;
   $("menu").innerHTML = state.samples.map((s) => `<div class="opt ${s === picked ? "on" : ""}" role="option" data-s="${esc(s)}">
     <span>${esc(s.replace(/\.[^.]+$/, ""))}</span><span class="ext">${esc(s.split(".").pop())}</span></div>`).join("");
 }
-function toggleMenu(open) { $("menu").hidden = !open; $("pickbtn").setAttribute("aria-expanded", open); }
+function openMenu(btn, menu, open) { $(menu).hidden = !open; $(btn).setAttribute("aria-expanded", open); }
+function closeMenus() { openMenu("pickbtn", "menu", false); openMenu("modelbtn", "modelmenu", false); }
 
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2600); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2600); }
 
 async function api(path, opts = {}) {
   const res = await fetch(path, opts);
@@ -234,97 +413,120 @@ function render() {
   const runs = state.runs;
   const count = (s) => runs.filter((r) => r.status === s).length;
   $("k-total").textContent = runs.length;
-  $("k-paid").textContent = money(state.paid_total);
+  $("k-paid").textContent = money(state.paid_total, "USD", 0);
   $("k-rej").textContent = count("rejected");
   $("k-rev").textContent = count("needs_review");
   const ms = runs.map((r) => r.duration_ms).sort((a, b) => a - b);
-  $("k-time").textContent = ms.length ? (ms[Math.floor(ms.length / 2)] / 1000).toFixed(1) + "s" : "–";
+  $("k-time").textContent = ms.length ? secs(ms[Math.floor(ms.length / 2)]) : "–";
   const stoppedBy = {};  // one entry per invoice number and vendor: a duplicate copy is not extra money saved
   runs.filter((r) => r.status === "rejected" && r.invoice?.currency === "USD" && r.invoice.total > 0)
     .forEach((r) => (stoppedBy[`${r.invoice.invoice_number}|${r.invoice.vendor}`] = r.invoice.total));
-  const stopped = Object.values(stoppedBy).reduce((s, t) => s + t, 0);
-  $("k-stop").textContent = money(stopped);
+  $("k-stop").textContent = money(Object.values(stoppedBy).reduce((s, t) => s + t, 0), "USD", 0);
   const byPerson = (r) => r.trace.some((e) => e.stage === "review" && e.message.startsWith("Person decided"));
-  const done = runs.filter((r) => r.status !== "needs_review");
-  $("k-auto").textContent = runs.length ? Math.round(100 * done.filter((r) => !byPerson(r)).length / runs.length) + "%" : "–";
+  const auto = runs.length ? Math.round(100 * runs.filter((r) => r.status !== "needs_review" && !byPerson(r)).length / runs.length) : null;
+  $("k-auto").textContent = auto == null ? "–" : auto + "%";
+  $("k-meter").style.width = (auto || 0) + "%";
 
   const tabs = [["all", "All", runs.length], ["needs_review", "Needs review", count("needs_review")],
                 ["paid", "Paid", count("paid")], ["rejected", "Rejected", count("rejected")]];
-  $("filters").innerHTML = tabs.map(([k, l, n]) => `<button data-f="${k}" class="${filter === k ? "on" : ""}">${l} ${n}</button>`).join("");
+  $("filters").innerHTML = tabs.map(([k, l, n]) => `<button data-f="${k}" class="${filter === k ? "on" : ""}">${l}<span class="n">${n}</span></button>`).join("");
   const shown = runs.filter((r) => filter === "all" || r.status === filter);
   $("list").innerHTML = shown.length ? shown.map((r) => {
     const inv = r.invoice || {};
     const top = r.issues.filter((i) => i.severity !== "info")[0];
     return `<div class="item s-${r.status} ${selected === r.run_id ? "sel" : ""}" data-id="${r.run_id}">
-      <div class="top"><b>${esc(inv.invoice_number || r.source_file.split("/").pop())}</b><span class="status ${r.status}">${LABEL[r.status]}</span></div>
-      <div class="top"><span>${esc(inv.vendor || "Unknown vendor")}</span><span>${money(inv.total, inv.currency || "USD")}</span></div>
-      <div class="meta">${esc(r.source_file.split("/").pop())}${top ? " · " + esc(top.code.replaceAll("_", " ")) : ""}</div>
-      <div class="meta">⏱ ${secs(r.duration_ms)} · ${esc(modelLabel(r.model))}</div></div>`;
-  }).join("") : `<div class="empty" style="padding:30px">Nothing here yet.</div>`;
+      <div class="top"><span class="no">${esc(inv.invoice_number || r.source_file.split("/").pop())}</span><span class="amt num">${money(inv.total, inv.currency || "USD")}</span></div>
+      <div class="top"><span class="vendor">${esc(inv.vendor || "Unknown vendor")}</span><span class="status ${r.status}">${LABEL[r.status]}</span></div>
+      <div class="meta">${top ? `<span class="tag">${esc(titleFor(top.code))}</span>` : ""}<span class="num">${secs(r.duration_ms)}</span><span>·</span><span>${esc(modelLabel(r.model))}</span></div></div>`;
+  }).join("") : `<div class="hint" style="padding:36px 16px;text-align:center">${runs.length ? "Nothing in this view." : "No invoices yet. Process one to start."}</div>`;
   if (selected) showDetail(runs.find((r) => r.run_id === selected));
 }
 
 function showDetail(r) {
   if (!r) return;
   const inv = r.invoice || {}, cur = inv.currency || "USD", d = r.decision;
-  const lines = (inv.line_items || []).map((li) => `<tr><td>${esc(li.item)}${li.note ? ` <span class="chip">${esc(li.note)}</span>` : ""}</td>
-    <td class="n">${li.quantity}</td><td class="n">${money(li.unit_price, cur)}</td><td class="n">${money(li.amount ?? li.quantity * li.unit_price, cur)}</td></tr>`).join("");
-  const issues = r.issues.length ? r.issues.map((i) => `<div class="issue ${i.severity}"><code>${esc(i.code)}</code><span>${esc(i.message)}</span>
-    <span class="src">${i.source === "risk_agent" ? "risk agent" : i.source}</span></div>`).join("") : `<p>No findings. Every check passed.</p>`;
-  const trace = r.trace.map((e) => `<li><span class="stage">${esc(e.stage)}</span><span>${esc(e.message)}</span><span class="ms">${e.ms} ms</span></li>`).join("");
+  const file = r.source_file.split("/").pop();
+  const lines = (inv.line_items || []).map((li) => `<tr><td>${esc(li.item)}${li.note ? `<span class="tag">${esc(li.note)}</span>` : ""}</td>
+    <td class="n num">${li.quantity}</td><td class="n num">${money(li.unit_price, cur)}</td><td class="n num">${money(li.amount ?? li.quantity * li.unit_price, cur)}</td></tr>`).join("");
+  const sevIcon = { block: "✕", review: "!", info: "i" };
+  const order = { block: 0, review: 1, info: 2 };
+  const real = r.issues.filter((i) => i.severity !== "info"), notes = r.issues.filter((i) => i.severity === "info");
+  const noteHtml = notes.length ? `<div class="notes">${notes.map((i) => `<span><b>${esc(titleFor(i.code))}:</b> ${esc(i.message)}</span>`).join("")}</div>` : "";
+  const issues = (real.length ? [...real].sort((a, b) => order[a.severity] - order[b.severity]).map((i) => `<div class="issue ${i.severity}">
+      <span class="sev">${sevIcon[i.severity]}</span>
+      <div><div class="what">${esc(titleFor(i.code))}</div><div class="why">${esc(i.message)}</div></div>
+      <div class="side"><span class="src-tag ${i.source === "risk_agent" ? "agent" : ""}">${i.source === "risk_agent" ? "Risk agent" : i.source === "extraction" ? "Reader" : "Rule"}</span><code>${esc(i.code)}</code></div></div>`).join("")
+    : `<div class="clean">✓ No problems found. Every check passed.</div>`) + noteHtml;
+  const steps = [];  // consecutive tool calls collapse into one "N lookups" row
+  for (const e of r.trace) {
+    const last = steps[steps.length - 1];
+    if (e.stage === "tool" && last?.stage === "tool") { last.calls.push(e.message); last.ms += e.ms; }
+    else steps.push({ ...e, calls: e.stage === "tool" ? [e.message] : null });
+  }
+  const trace = steps.map((e) => `<li class="${esc(e.stage)}"><div class="h"><span class="stage">${e.calls ? plural(e.calls.length, "lookup") : esc(e.stage)}</span><span class="ms num">${secs(e.ms)}</span></div>
+      <div class="msg">${esc(e.calls ? e.calls.join(" · ") : e.message.replace(/^(grok|claude):\S+ /, ""))}</div></li>`).join("");
+  const verdict = { approve: ["✓", "Approved and paid"], reject: ["✕", "Rejected"], escalate: ["!", "Sent to a person"] };
   $("detail").innerHTML = `
     <div class="head"><div>
-        <h2>${esc(inv.invoice_number || "Unreadable invoice")} <span class="status ${r.status}">${LABEL[r.status]}</span></h2>
-        <div class="took">Processed in <b>${secs(r.duration_ms)}</b> on ${esc(modelLabel(r.model))} · ${r.llm_calls} model call${r.llm_calls === 1 ? "" : "s"}</div>
-        <div>${esc(inv.vendor || "Vendor unknown")}${inv.revision ? ` · revision ${esc(inv.revision)}` : ""}</div>
-        <div class="sub" style="color:var(--muted)">Issued ${esc(inv.invoice_date || "–")} · due ${esc(inv.due_date || "–")} · ${esc(inv.payment_terms || "no terms")} · ${esc(r.source_file.split("/").pop())}</div>
-      </div><div class="amount">${money(inv.total, cur)}</div></div>
-    ${r.status === "needs_review" ? `<div class="reviewbox"><b>Your decision.</b> The agents escalated this invoice. Read the findings and the reasoning below.
+        <div class="eyebrow"><span class="mono">${esc(inv.invoice_number || "Unreadable")}</span><span>·</span><span>${esc(file)}</span>${inv.revision ? `<span class="tag">Revision ${esc(inv.revision)}</span>` : ""}</div>
+        <h2>${esc(inv.vendor || "Vendor unknown")}</h2>
+        <div class="chips">
+          <span class="chip"><span>Issued</span>${esc(inv.invoice_date || "–")}</span>
+          <span class="chip"><span>Due</span>${esc(inv.due_date || "–")}</span>
+          <span class="chip"><span>Terms</span>${esc(inv.payment_terms || "none")}</span>
+          ${cur !== "USD" ? `<span class="chip"><span>Currency</span>${esc(cur)}</span>` : ""}
+        </div>
+      </div>
+      <div class="money"><b class="num">${money(inv.total, cur)}</b><span class="status ${r.status}">${LABEL[r.status]}</span></div></div>
+    <div class="took"><span>Processed in <b class="num">${secs(r.duration_ms)}</b></span><span>on <b>${esc(modelLabel(r.model))}</b></span><span><b class="num">${r.llm_calls}</b> ${r.llm_calls === 1 ? "model call" : "model calls"}</span></div>
+    ${r.status === "needs_review" ? `<div class="reviewbox"><div class="t">Your call</div><div class="s">The agents held this invoice for a person. The findings and their reasoning are below.</div>
       <textarea id="note" placeholder="Note for the audit trail (required), e.g. 'Confirmed rush pricing with purchasing'"></textarea>
       <div class="row">${cur === "USD"
         ? `<button class="good" data-act="approve">${r.issues.some((i) => i.code === "revision_of_paid") ? "Approve and pay the difference" : "Approve and pay " + money(inv.total, cur)}</button>`
-        : `<span>The payment API is USD-only: settle through treasury, then reject here with a note.</span>`}
+        : `<span class="note">The payment API is USD-only: settle through treasury, then reject here with a note.</span>`}
         <button class="bad" data-act="reject">Reject</button></div></div>` : ""}
-    ${steps(r)}
-    ${d ? `<h3>Decision</h3><div class="decision ${d.action}"><b>${d.action === "approve" ? "Approved" : d.action === "reject" ? "Rejected" : "Escalated to a person"}</b>
-      ${d.policy_rules.map((p) => `<span class="chip">${esc(p)}</span>`).join("")}
-      ${r.critique_rounds ? `<span class="chip">${r.critique_rounds} critique round${r.critique_rounds > 1 ? "s" : ""}</span>` : ""}
-      <p style="margin:6px 0 0">${esc(d.reasoning)}</p></div>` : ""}
+    ${pipeline(r)}
+    ${d ? `<h3>Decision</h3><div class="decision ${d.action}"><span class="ic">${verdict[d.action][0]}</span><div>
+      <div class="title">${verdict[d.action][1]} ${[...d.policy_rules].sort().map((p) => `<span class="rule" title="${esc(POLICY[p] || p)}">${esc(p)}</span>`).join("")}
+        ${r.critique_rounds ? `<span class="tag">${plural(r.critique_rounds, "audit round")}</span>` : ""}</div>
+      <p>${esc(d.reasoning)}</p></div></div>` : ""}
     <h3>Findings</h3>${issues}
     <div class="grid2">
       <div><h3>Line items</h3><table><tr><th>Item</th><th class="n">Qty</th><th class="n">Unit</th><th class="n">Amount</th></tr>${lines}
-        <tr><td colspan="3">Subtotal</td><td class="n">${money(inv.subtotal, cur)}</td></tr>
-        <tr><td colspan="3">Tax${inv.shipping ? " + shipping" : ""}</td><td class="n">${money((inv.tax_amount || 0) + (inv.shipping || 0), cur)}</td></tr>
-        <tr><td colspan="3"><b>Total</b></td><td class="n"><b>${money(inv.total, cur)}</b></td></tr></table></div>
-      <div><h3>Agent trace</h3><ul class="timeline">${trace}</ul>
-        <p class="sub" style="color:var(--muted);font-size:12px">${esc(r.model)} · ${r.llm_calls} model calls · ${(r.duration_ms / 1000).toFixed(1)} s · run ${esc(r.run_id)}</p></div>
+        <tr class="sum"><td colspan="3">Subtotal</td><td class="n num">${money(inv.subtotal, cur)}</td></tr>
+        <tr class="sum"><td colspan="3">Tax${inv.shipping ? " and shipping" : ""}</td><td class="n num">${money((inv.tax_amount || 0) + (inv.shipping || 0), cur)}</td></tr>
+        <tr class="total"><td colspan="3">Total</td><td class="n num">${money(inv.total, cur)}</td></tr></table></div>
+      <div><h3>Agent trace</h3><ul class="timeline">${trace}</ul><div class="runid">Run ${esc(r.run_id)} · ${esc(r.model)}</div></div>
     </div>
-    <h3>Original document</h3><pre id="src">Loading…</pre>`;
+    <details class="doc"><summary>Original document</summary><pre id="src">Loading…</pre></details>`;
   api("/api/source?run=" + encodeURIComponent(r.run_id))
     .then((s) => { const el = $("src"); if (el) el.textContent = s.text == null ? "Original file not available."
       : (s.pdf ? "[Text layer of the PDF, as the agents read it]\n\n" : "") + s.text; });
 }
 
-function steps(r) {
+function pipeline(r) {
   const ms = (...stages) => r.trace.filter((e) => stages.includes(e.stage)).reduce((s, e) => s + e.ms, 0);
-  const fmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + " s" : n + " ms");
   const sev = (s) => r.issues.filter((i) => i.severity === s).length;
   const tools = r.trace.filter((e) => e.stage === "tool").length;
   const failed = r.status === "failed", d = r.decision;
-  const box = (cls, icon, title, time, detail) => `<div class="step ${cls}"><div class="t"><span><span class="ic">${icon}</span>${title}</span><small>${time}</small></div><div class="d">${detail}</div></div>`;
-  const read = failed ? box("bad", "✕", "Read", "", "Could not read the file")
-    : box(r.issues.some((i) => i.source === "extraction" && i.severity !== "info") ? "warn" : "ok", "✓", "Read", fmt(ms("ingestion")),
-          r.trace.some((e) => e.message.startsWith("Self-correction")) ? "Re-read after a mismatch" : ((n) => `${n} line${n === 1 ? "" : "s"} extracted`)((r.invoice?.line_items || []).length));
-  if (failed) return `<div class="steps">${read}${box("idle", "", "Check", "", "")}${box("idle", "", "Decide", "", "")}${box("idle", "", "Pay", "", "")}</div>`;
-  const check = box(sev("block") ? "bad" : sev("review") ? "warn" : "ok", sev("block") ? "✕" : sev("review") ? "!" : "✓", "Check",
-                    fmt(ms("validation")), sev("block") + sev("review") ? `${sev("block")} blocking · ${sev("review")} to weigh` : "Every check passed");
-  const decide = box(d.action === "approve" ? "ok" : d.action === "reject" ? "bad" : "warn", d.action === "approve" ? "✓" : d.action === "reject" ? "✕" : "!",
-                     "Decide", fmt(ms("approval", "tool", "guardrail")),
-                     `${d.action}${r.critique_rounds ? ` · ${r.critique_rounds} audit round${r.critique_rounds > 1 ? "s" : ""}` : ""}${tools ? ` · ${tools} lookups` : ""}${r.trace.some((e) => e.stage === "guardrail") ? " · guardrail" : ""}`);
-  const pay = r.status === "paid" ? box("ok", "✓", "Pay", fmt(ms("payment")), "Paid once, ledger updated")
-    : r.status === "rejected" ? box("bad", "✕", "Pay", "", "Not paid, reason logged")
-    : box("warn", "⏸", "Pay", "", "Waiting for you");
-  return `<div class="steps">${read}${check}${decide}${pay}</div>`;
+  const node = (cls, icon, name, time, detail) => `<div class="node ${cls}"><div class="ring">${icon}</div>
+    <div class="name">${name}${time ? `<span class="time num">${time}</span>` : ""}</div><div class="d">${detail}</div></div>`;
+  const read = failed ? node("bad", "✕", "Read", "", "Could not read the file")
+    : node(r.issues.some((i) => i.source === "extraction" && i.severity !== "info") ? "warn" : "ok", "✓", "Read", secs(ms("ingestion")),
+           r.trace.some((e) => e.message.startsWith("Self-correction")) ? "Re-read after a mismatch" : plural((r.invoice?.line_items || []).length, "line") + " extracted");
+  if (failed) return `<div class="pipe">${read}${node("", "2", "Check", "", "")}${node("", "3", "Decide", "", "")}${node("", "4", "Pay", "", "")}</div>`;
+  const b = sev("block"), v = sev("review");
+  const check = node(b ? "bad" : v ? "warn" : "ok", b ? "✕" : v ? "!" : "✓", "Check", secs(ms("validation")),
+                     b || v ? [b && `${b} blocking`, v && `${v} to weigh`].filter(Boolean).join(" · ") : "Every check passed");
+  const extras = [r.critique_rounds && plural(r.critique_rounds, "audit round"), tools && plural(tools, "lookup"),
+                  r.trace.some((e) => e.stage === "guardrail") && "guardrail"].filter(Boolean);
+  const decide = node(d.action === "approve" ? "ok" : d.action === "reject" ? "bad" : "warn", d.action === "approve" ? "✓" : d.action === "reject" ? "✕" : "!",
+                      "Decide", secs(ms("approval", "tool", "guardrail")),
+                      ({ approve: "Approve", reject: "Reject", escalate: "Escalate" }[d.action]) + (extras.length ? " · " + extras.join(" · ") : ""));
+  const pay = r.status === "paid" ? node("ok", "✓", "Pay", secs(ms("payment")), "Paid once, ledger updated")
+    : r.status === "rejected" ? node("bad", "✕", "Pay", "", "Not paid, reason logged")
+    : node("warn", "⏸", "Pay", "", "Waiting for you");
+  return `<div class="pipe">${read}${check}${decide}${pay}</div>`;
 }
 
 async function runFile(name) {
@@ -332,13 +534,10 @@ async function runFile(name) {
   selected = r.run_id; await load(); return r;
 }
 
-const secs = (ms) => (ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
-const modelLabel = (name) => ({ offline: "Offline" }[name] || (name.startsWith("grok") ? "Grok " + name.split("grok-")[1] : "Claude " + name.split("claude-")[1]?.replace("opus-", "Opus ").replace("-", ".")));
-
 let tick = null;
-function setBusy(msg, label) {  // a live "Processing ... 12.3s on Grok 4.7" line; the clock restarts per invoice
+function setBusy(msg, label) {  // a live "Processing … 12.3s" row; the clock restarts per invoice
   const started = Date.now();
-  msg.innerHTML = `<div class="top"><span><span class="spin"></span> ${esc(label)}</span><b class="timer">0.0s</b></div>
+  msg.innerHTML = `<div class="top"><span><span class="spin"></span>${esc(label)}</span><span class="timer num">0.0s</span></div>
     <div class="meta">on ${MODEL_INFO[model][0]}</div>`;
   clearInterval(tick);
   tick = setInterval(() => { const t = msg.querySelector(".timer"); if (t) t.textContent = secs(Date.now() - started); }, 100);
@@ -355,30 +554,29 @@ async function withBusy(label, fn) {
   busy = false; document.querySelectorAll("button").forEach((b) => (b.disabled = false)); await load();
 }
 
-$("pickbtn").onclick = (e) => { e.stopPropagation(); toggleMenu($("menu").hidden); };
-$("menu").onclick = (e) => { const o = e.target.closest(".opt"); if (o) { pick(o.dataset.s); toggleMenu(false); } };
-$("modelbtn").onclick = (e) => { e.stopPropagation(); $("modelmenu").hidden = !$("modelmenu").hidden; };
-$("modelmenu").onclick = (e) => { const o = e.target.closest(".opt"); if (o) { chooseModel(o.dataset.m); $("modelmenu").hidden = true; } };
-document.addEventListener("click", () => { toggleMenu(false); $("modelmenu").hidden = true; });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleMenu(false); });
-$("run").onclick = () => withBusy(`Processing ${picked}…`, async () => {
-  const r = await runFile(picked); toast(`${r.invoice?.invoice_number || "Invoice"}: ${LABEL[r.status]}`);
+$("pickbtn").onclick = (e) => { e.stopPropagation(); const open = $("menu").hidden; closeMenus(); openMenu("pickbtn", "menu", open); };
+$("menu").onclick = (e) => { const o = e.target.closest(".opt"); if (o) { pick(o.dataset.s); closeMenus(); } };
+$("modelbtn").onclick = (e) => { e.stopPropagation(); const open = $("modelmenu").hidden; closeMenus(); openMenu("modelbtn", "modelmenu", open); };
+$("modelmenu").onclick = (e) => { const o = e.target.closest(".opt"); if (o) { chooseModel(o.dataset.m); closeMenus(); toast(`Model: ${MODEL_INFO[model][0]}`); } };
+document.addEventListener("click", closeMenus);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
+$("run").onclick = () => withBusy(`Processing ${picked}`, async () => {
+  const r = await runFile(picked); toast(`${r.invoice?.invoice_number || "Invoice"}: ${LABEL[r.status]} in ${secs(r.duration_ms)}`);
 });
 document.addEventListener("click", (e) => { if (e.target.id === "herorun") $("runall").click(); });
-$("runall").onclick = () => withBusy("Processing all samples…", async (msg) => {
+$("runall").onclick = () => withBusy("Processing all samples", async (msg) => {
   for (const [i, s] of state.samples.entries()) {
-    setBusy(msg, `${i + 1}/${state.samples.length} ${s}`);
+    setBusy(msg, `${i + 1} of ${state.samples.length} · ${s}`);
     await runFile(s);
   }
   toast("Batch complete");
 });
-$("reset").onclick = () => withBusy("Resetting…", async () => { await api("/api/reset", { method: "POST" }); selected = null;
-  $("detail").innerHTML = `<div class="empty">Demo reset. Payments and runs cleared.</div>`; });
+$("reset").onclick = () => withBusy("Resetting", async () => { await api("/api/reset", { method: "POST" }); selected = null; location.reload(); });
 
 async function upload(file) {
-  await withBusy(`Processing ${file.name}…`, async () => {
+  await withBusy(`Processing ${file.name}`, async () => {
     const r = await api(`/api/upload?model=${model}&name=` + encodeURIComponent(file.name), { method: "POST", body: file });
-    selected = r.run_id; toast(`${file.name}: ${LABEL[r.status]}`);
+    selected = r.run_id; toast(`${file.name}: ${LABEL[r.status]} in ${secs(r.duration_ms)}`);
   });
 }
 $("file").onchange = (e) => e.target.files[0] && upload(e.target.files[0]);
@@ -390,10 +588,11 @@ drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); e.data
 $("list").onclick = (e) => { const it = e.target.closest(".item[data-id]"); if (it) { selected = it.dataset.id; render(); } };
 $("filters").onclick = (e) => { const b = e.target.closest("button"); if (b) { filter = b.dataset.f; render(); } };
 $("detail").onclick = async (e) => {
+  const m = e.target.closest(".timeline .msg"); if (m) { m.classList.toggle("open"); return; }
   const b = e.target.closest("button[data-act]"); if (!b) return;
   const note = $("note").value.trim();
   if (!note) { toast("Add a note for the audit trail first"); $("note").focus(); return; }
-  await withBusy("Recording decision…", async () => {
+  await withBusy("Recording your decision", async () => {
     const r = await api("/api/resolve", { method: "POST", body: JSON.stringify({ run_id: selected, action: b.dataset.act, note }) });
     toast(`${r.invoice.invoice_number}: ${LABEL[r.status]}`);
   });
