@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS payments (
     run_id TEXT NOT NULL,
     paid_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS notifications_read (run_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY,
     source_file TEXT NOT NULL,
@@ -63,7 +65,8 @@ def connect(path: Path = DB_PATH) -> sqlite3.Connection:
 def seed(path: Path = DB_PATH, reset: bool = False) -> None:
     with connect(path) as conn:
         if reset:
-            conn.executescript("DELETE FROM payments; DELETE FROM runs; DELETE FROM inventory; DELETE FROM vendors;")
+            conn.executescript("DELETE FROM payments; DELETE FROM runs; DELETE FROM inventory; DELETE FROM vendors; "
+                               "DELETE FROM notifications_read; DELETE FROM meta;")
         conn.executemany("INSERT OR IGNORE INTO inventory VALUES (?, ?, ?)", INVENTORY)
         conn.executemany("INSERT OR IGNORE INTO vendors (name) VALUES (?)", [(v,) for v in VENDORS])
 
@@ -130,6 +133,35 @@ def list_runs(conn: sqlite3.Connection) -> list[dict]:
 def get_run(conn: sqlite3.Connection, run_id: str) -> dict | None:
     r = conn.execute("SELECT result_json FROM runs WHERE run_id = ?", (run_id,)).fetchone()
     return json.loads(r["result_json"]) if r else None
+
+
+NOTIFY = {"needs_review": "Waiting for your decision", "rejected": "Stopped before payment"}
+
+
+def notifications(conn: sqlite3.Connection) -> list[dict]:
+    """The bell: one item per invoice that needs a person or was refused, read state kept here, not in a browser."""
+    seen_at = (conn.execute("SELECT value FROM meta WHERE key = 'notifications_seen_at'").fetchone() or [""])[0]
+    read = {r[0] for r in conn.execute("SELECT run_id FROM notifications_read")}
+    out = []
+    for run in list_runs(conn):
+        if run["status"] not in NOTIFY:
+            continue
+        inv = run.get("invoice") or {}
+        top = next((i for i in run["issues"] if i["severity"] != "info"), None)
+        out.append({"run_id": run["run_id"], "kind": NOTIFY[run["status"]], "at": run["created_at"],
+                    "unread": run["run_id"] not in read and run["created_at"] > seen_at,
+                    "title": f"{inv.get('invoice_number') or 'Invoice'} · {inv.get('vendor') or 'Unknown vendor'}",
+                    "amount": inv.get("total"), "currency": inv.get("currency") or "USD",
+                    "detail": top["message"] if top else ""})
+    return out
+
+
+def mark_read(conn: sqlite3.Connection, run_id: str | None) -> None:
+    with conn:
+        if run_id:
+            conn.execute("INSERT OR IGNORE INTO notifications_read VALUES (?)", (run_id,))
+        else:
+            conn.execute("INSERT OR REPLACE INTO meta VALUES ('notifications_seen_at', ?)", (now(),))
 
 
 def now() -> str:

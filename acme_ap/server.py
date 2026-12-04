@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import re
 import threading
 import uuid
@@ -12,12 +13,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import db
-from .config import DB_PATH, ROOT
+from .config import DB_PATH, MAX_CRITIQUE_ROUNDS, NEAR_THRESHOLD_BAND, POLICY, PRICE_VARIANCE_REVIEW, ROOT, VP_THRESHOLD
 from .graph import process, resolve_review
 from .llm import get_llm
 from .loaders import SUPPORTED, load
 
-INVOICES = (ROOT / "data/invoices").resolve()
+SUITES = {"samples": (ROOT / "data/invoices").resolve(), "adversarial": (ROOT / "data/adversarial").resolve()}
 UPLOADS = (ROOT / "uploads").resolve()
 UI = ROOT / "ui/index.html"
 MAX_UPLOAD = 5 * 1024 * 1024
@@ -43,6 +44,16 @@ class Models:
         return self._cache[name]
 
 
+def sample_path(ref: str) -> Path:
+    """'adversarial/invoice_2001.txt' or 'invoice_1001.txt' -> a file inside one of the suite folders."""
+    suite, _, name = ref.rpartition("/")
+    folder = SUITES.get(suite or "samples")
+    path = (folder / Path(name).name) if folder else None
+    if path is None or not path.is_file():
+        raise ValueError(f"No sample file {ref}")
+    return path
+
+
 def make_handler(models: Models):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):  # keep the terminal for pipeline output
@@ -62,6 +73,32 @@ def make_handler(models: Models):
                 raise ValueError("File larger than 5 MB")
             return self.rfile.read(length)
 
+        def _stream(self, path: Path, llm) -> None:
+            """Run one invoice and stream each agent step as a JSON line, then the result. The UI draws the
+            pipeline live from these lines."""
+            events: queue.Queue = queue.Queue()
+
+            def work():
+                try:
+                    with LOCK:
+                        conn = db.connect(DB_PATH)
+                        result = process(str(path), conn, llm, echo=lambda ev: events.put({"event": ev.model_dump()}))
+                    events.put({"result": result.model_dump(mode="json")})
+                except Exception as exc:  # surface it to the page instead of a hung request
+                    events.put({"error": f"{type(exc).__name__}: {exc}"})
+
+            threading.Thread(target=work, daemon=True).start()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            while True:
+                item = events.get()
+                self.wfile.write((json.dumps(item, default=str) + "\n").encode())
+                self.wfile.flush()
+                if "result" in item or "error" in item:
+                    return
+
         def do_GET(self):
             url = urlparse(self.path)
             conn = db.connect(DB_PATH)
@@ -74,14 +111,24 @@ def make_handler(models: Models):
             elif url.path == "/api/state":
                 self._json({
                     "models": models.available, "default_model": models.default,
-                    "samples": sorted(p.name for p in INVOICES.iterdir() if p.suffix in SUPPORTED),
+                    "suites": {name: sorted(p.name for p in folder.iterdir() if p.suffix in SUPPORTED)
+                               for name, folder in SUITES.items()},
                     "runs": db.list_runs(conn),
                     "paid_total": db.paid_total(conn),
+                    "notifications": db.notifications(conn),
+                })
+            elif url.path == "/api/reference":
+                self._json({
+                    "policy": POLICY,
+                    "thresholds": {"VP review above": VP_THRESHOLD, "Near-threshold band": NEAR_THRESHOLD_BAND,
+                                   "Price over catalog": PRICE_VARIANCE_REVIEW, "Critique rounds": MAX_CRITIQUE_ROUNDS},
+                    "inventory": [dict(r) for r in db.inventory(conn).values()],
+                    "vendors": db.vendor_names(conn),
                 })
             elif url.path == "/api/source":
                 run = db.get_run(conn, parse_qs(url.query).get("run", [""])[0])
                 path = Path(run["source_file"]).resolve() if run else None
-                if (path is None or path.parent not in (INVOICES, UPLOADS) or not path.is_file()
+                if (path is None or path.parent not in (*SUITES.values(), UPLOADS) or not path.is_file()
                         or path.suffix.lower() not in SUPPORTED):
                     self._json({"text": None})
                 else:
@@ -96,11 +143,7 @@ def make_handler(models: Models):
                 conn = db.connect(DB_PATH)
                 if url.path == "/api/process":
                     body = json.loads(self._body())
-                    name, llm = Path(body["file"]).name, models.get(body.get("model"))
-                    if not (INVOICES / name).is_file():
-                        raise ValueError(f"No sample file {name}")
-                    with LOCK:
-                        self._json(process(str(INVOICES / name), conn, llm).model_dump(mode="json"))
+                    self._stream(sample_path(body["file"]), models.get(body.get("model")))
                 elif url.path == "/api/upload":
                     query = parse_qs(url.query)
                     name, llm = Path(query.get("name", [""])[0]).name, models.get(query.get("model", [None])[0])
@@ -109,13 +152,15 @@ def make_handler(models: Models):
                     UPLOADS.mkdir(exist_ok=True)
                     stored = UPLOADS / f"{uuid.uuid4().hex[:8]}-{name}"  # never overwrite evidence of an earlier run
                     stored.write_bytes(self._body())
-                    with LOCK:
-                        self._json(process(str(stored), conn, llm).model_dump(mode="json"))
+                    self._stream(stored, llm)
                 elif url.path == "/api/resolve":
                     body = json.loads(self._body())
                     with LOCK:
                         r = resolve_review(body["run_id"], body["action"], body.get("note", ""), conn)
                     self._json(r.model_dump(mode="json"))
+                elif url.path == "/api/notifications/read":
+                    db.mark_read(conn, json.loads(self._body()).get("run_id"))
+                    self._json({"ok": True})
                 elif url.path == "/api/reset":
                     with LOCK:
                         db.seed(DB_PATH, reset=True)
