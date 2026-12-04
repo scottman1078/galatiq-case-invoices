@@ -111,7 +111,7 @@ def guardrail(decision: Decision, issues: list[Issue]) -> tuple[Decision, str | 
                 f"Model chose {decision.action} on an invoice with blocking findings; overridden to reject (P1)")
     if decision.action == "reject" and not any(i.severity == Severity.block for i in issues):
         # Turning a payable invoice away is a business decision about a supplier: a person makes it (P7).
-        return (decision.model_copy(update={"action": "escalate", "reasoning": decision.reasoning +
+        return (decision.model_copy(update={"action": "escalate", "policy_rules": ["P7"], "reasoning": decision.reasoning +
                                             " [Guardrail: no blocking finding, so a person decides instead of an auto-reject.]"}),
                 "Model rejected an invoice with no blocking findings; overridden to escalate (P7)")
     if decision.action != "approve":
