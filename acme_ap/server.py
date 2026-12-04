@@ -139,6 +139,11 @@ def make_handler(models: Models):
 
         def do_POST(self):
             url = urlparse(self.path)
+            # Browsers send Origin on every cross-site POST: refuse them, so another page cannot pay or reset.
+            origin = self.headers.get("Origin")
+            if origin is not None and urlparse(origin).netloc != self.headers.get("Host"):
+                self._json({"error": "cross-origin request refused"}, 403)
+                return
             try:
                 conn = db.connect(DB_PATH)
                 if url.path == "/api/process":
