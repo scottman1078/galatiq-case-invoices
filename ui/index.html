@@ -91,6 +91,7 @@
            display: inline-grid; place-items: center; background: var(--line-2); color: var(--muted); }
   .badge.amber { background: var(--rev-bg); color: var(--rev); }
   .rail .foot { border-top: 1px solid var(--line); padding: 10px 12px; }
+  .rail .brand .close { display: none; }
   .rail .foot a { color: var(--muted); }
   :root[data-rail="collapsed"] .rail .brand b, :root[data-rail="collapsed"] .rail .lbl,
   :root[data-rail="collapsed"] .rail .badge, :root[data-rail="collapsed"] .rail .gl span { display: none; }
@@ -325,7 +326,9 @@
     :root.drawer .scrim { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .35); }
     :root[data-rail] .rail .brand b, :root[data-rail] .rail .lbl, :root[data-rail] .rail .badge, :root[data-rail] .rail .gl span { display: initial; }
     :root[data-rail] .rail a { justify-content: flex-start; padding: 0 12px; }
-    :root[data-rail] .rail .pip, .rail .foot { display: none; }
+    :root[data-rail] .rail .pip { display: none; }
+    :root[data-rail] .rail .foot svg { transform: none; }
+    .rail .brand .close { display: grid; margin-left: auto; }
     :root[data-rail] .rail .gl { height: 24px; background: none; padding: 4px 12px 6px; margin: 0; }
     button.icon.menu-btn { display: grid; } .bar, .wrap { padding-left: 16px; padding-right: 16px; } .bar { gap: 6px; }
     .crumbs > *:not(:last-child) { display: none; }
@@ -340,7 +343,7 @@
 </head>
 <body>
 <aside class="rail" id="rail">
-  <div class="brand"><span class="logo"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 13L8 3l5 10M4.9 9.6h6.2" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Acme AP</b></div>
+  <div class="brand"><span class="logo"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 13L8 3l5 10M4.9 9.6h6.2" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Acme AP</b><button class="icon close" id="drawerclose" title="Close menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <nav id="nav"></nav>
   <div class="foot"><a id="railtoggle" title="Expand menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg><span class="lbl" id="railtoggle-lbl">Collapse menu</span></a></div>
 </aside>
@@ -445,8 +448,7 @@ let reference = null;
 /* ---------- shell ---------- */
 function setRail(mode) {
   document.documentElement.dataset.rail = mode; store.set("acme-rail", mode);
-  const label = mode === "open" ? "Collapse menu" : "Expand menu";
-  $("railtoggle-lbl").textContent = label; $("railtoggle").title = label;
+  syncRailLabel();
 }
 function renderNav() {
   const count = (s) => state.runs.filter((r) => r.status === s).length;
@@ -771,8 +773,16 @@ $("nav").onclick = (e) => {
   if (ui.view === "queue" && !$("queue")) $("view").innerHTML = "";
   render();
 };
-$("railtoggle").onclick = () => setRail(document.documentElement.dataset.rail === "open" ? "collapsed" : "open");
-$("menubtn").onclick = () => document.documentElement.classList.add("drawer");
+const isDrawer = () => matchMedia("(max-width: 860px)").matches;
+function setDrawer(open) { document.documentElement.classList.toggle("drawer", open); syncRailLabel(); }
+function syncRailLabel() {
+  const label = isDrawer() ? "Close menu" : document.documentElement.dataset.rail === "open" ? "Collapse menu" : "Expand menu";
+  $("railtoggle-lbl").textContent = label; $("railtoggle").title = label;
+}
+$("railtoggle").onclick = () => (isDrawer() ? setDrawer(false) : setRail(document.documentElement.dataset.rail === "open" ? "collapsed" : "open"));
+$("drawerclose").onclick = () => setDrawer(false);
+$("menubtn").onclick = () => setDrawer(true);
+matchMedia("(max-width: 860px)").addEventListener("change", () => { setDrawer(false); });
 $("scrim").onclick = () => document.documentElement.classList.remove("drawer");
 POPS.slice(0, 5).forEach(([b, p]) => ($(b).onclick = (e) => { e.stopPropagation(); togglePop(b, p); }));
 document.querySelectorAll(".pop, #modelmenu").forEach((p) => p.addEventListener("click", (e) => e.stopPropagation()));
