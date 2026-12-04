@@ -25,7 +25,15 @@
   button.good { background: var(--paid); color: #fff; border-color: var(--paid); }
   button.bad { background: var(--rej); color: #fff; border-color: var(--rej); }
   button:disabled { opacity: .5; cursor: default; }
-  select, textarea { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 7px; background: #fff; }
+  textarea { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 7px; background: #fff; }
+  .picker { position: relative; flex: 1; min-width: 0; }
+  .picker > button { width: 100%; display: flex; justify-content: space-between; align-items: center; background: #fff; text-align: left; }
+  .picker .caret { color: var(--muted); font-size: 14px; }
+  .menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 320px; overflow: auto;
+          background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 24, 40, .12); padding: 4px; }
+  .menu .opt { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+  .menu .opt:hover, .menu .opt.on { background: #f0f4ff; }
+  .menu .opt .ext { font-size: 11px; color: var(--muted); text-transform: uppercase; }
   .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 16px 24px 0; }
   .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
   .kpi b { display: block; font-size: 22px; }
@@ -107,7 +115,10 @@
   <section class="panel">
     <div class="controls">
       <div class="row">
-        <select id="sample"></select>
+        <div class="picker">
+          <button type="button" id="pickbtn" aria-haspopup="listbox" aria-expanded="false"><span id="picked">Loading…</span><span class="caret">▾</span></button>
+          <div class="menu" id="menu" role="listbox" hidden></div>
+        </div>
         <button class="primary" id="run">Process</button>
       </div>
       <div class="row">
@@ -141,7 +152,14 @@ const money = (n, cur = "USD") => {
   catch { return `${esc(cur)} ${Number(n).toFixed(2)}`; }  // a bad currency code must not break the list
 };
 const LABEL = { paid: "Paid", rejected: "Rejected", needs_review: "Needs review", failed: "Failed" };
-let state = { runs: [] }, selected = null, filter = "all", busy = false;
+let state = { runs: [] }, selected = null, filter = "all", busy = false, picked = null;
+
+function pick(name) {
+  picked = name; $("picked").textContent = name;
+  $("menu").innerHTML = state.samples.map((s) => `<div class="opt ${s === picked ? "on" : ""}" role="option" data-s="${esc(s)}">
+    <span>${esc(s.replace(/\.[^.]+$/, ""))}</span><span class="ext">${esc(s.split(".").pop())}</span></div>`).join("");
+}
+function toggleMenu(open) { $("menu").hidden = !open; $("pickbtn").setAttribute("aria-expanded", open); }
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2600); }
 
@@ -155,7 +173,7 @@ async function api(path, opts = {}) {
 async function load() {
   state = await api("/api/state");
   $("model").textContent = state.model;
-  if (!$("sample").options.length) $("sample").innerHTML = state.samples.map((s) => `<option>${esc(s)}</option>`).join("");
+  if (!picked) pick(state.samples[0]);
   render();
 }
 
@@ -237,8 +255,12 @@ async function withBusy(label, fn) {
   busy = false; document.querySelectorAll("button").forEach((b) => (b.disabled = false)); await load();
 }
 
-$("run").onclick = () => withBusy(`Processing ${$("sample").value}…`, async () => {
-  const r = await runFile($("sample").value); toast(`${r.invoice?.invoice_number || "Invoice"}: ${LABEL[r.status]}`);
+$("pickbtn").onclick = (e) => { e.stopPropagation(); toggleMenu($("menu").hidden); };
+$("menu").onclick = (e) => { const o = e.target.closest(".opt"); if (o) { pick(o.dataset.s); toggleMenu(false); } };
+document.addEventListener("click", () => toggleMenu(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleMenu(false); });
+$("run").onclick = () => withBusy(`Processing ${picked}…`, async () => {
+  const r = await runFile(picked); toast(`${r.invoice?.invoice_number || "Invoice"}: ${LABEL[r.status]}`);
 });
 $("runall").onclick = () => withBusy("Processing all samples…", async (msg) => {
   for (const [i, s] of state.samples.entries()) {
