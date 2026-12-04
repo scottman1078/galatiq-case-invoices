@@ -172,7 +172,7 @@ def _split_invoices(inv: Invoice, conn: sqlite3.Connection) -> list[Issue]:
         other = run.get("invoice") or {}
         if (run["status"] in ("paid", "needs_review") and other.get("invoice_number") != inv.invoice_number
                 and other.get("invoice_date") == inv.invoice_date and squash(other.get("vendor") or "") == squash(inv.vendor)):
-            siblings[other["invoice_number"]] = other.get("total") or 0
+            siblings[other.get("invoice_number") or f"an unnumbered invoice (run {run['run_id']})"] = other.get("total") or 0
     combined = inv.total + sum(siblings.values())
     if siblings and combined > VP_THRESHOLD:
         return [Issue(code="split_invoice", severity=R, message=(
