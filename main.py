@@ -18,7 +18,7 @@ from pathlib import Path
 from acme_ap import db
 from acme_ap.config import DB_PATH, ROOT
 from acme_ap.graph import process, resolve_review
-from acme_ap.llm import available_models, get_llm
+from acme_ap.llm import API_KEYS, available_models, get_llm
 from acme_ap.loaders import SUPPORTED
 from evals.run import SUITES
 
@@ -53,7 +53,7 @@ def main() -> int:
     ap.add_argument("--all", action="store_true", help="process every invoice in the suite's folder")
     ap.add_argument("--suite", choices=list(SUITES), default="samples",
                     help="with --all: the provided samples (data/invoices) or the added attacks (data/adversarial)")
-    ap.add_argument("--model", choices=["grok", "claude", "offline"], default=None)
+    ap.add_argument("--model", choices=list(API_KEYS), default=None)
     ap.add_argument("--reset", action="store_true", help="clear payments and runs, reseed inventory and vendors")
     ap.add_argument("--json", action="store_true", help="print each result as JSON")
     ap.add_argument("--serve", action="store_true", help="start the web UI")
