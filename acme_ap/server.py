@@ -11,13 +11,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from evals.run import SUITES as EVAL_SUITES
+
 from . import db
 from .config import DB_PATH, MAX_CRITIQUE_ROUNDS, NEAR_THRESHOLD_BAND, POLICY, PRICE_VARIANCE_REVIEW, ROOT, VP_THRESHOLD
 from .graph import process, resolve_review
 from .llm import available_models, get_llm
 from .loaders import SUPPORTED, load
 
-SUITES = {"samples": (ROOT / "data/invoices").resolve(), "adversarial": (ROOT / "data/adversarial").resolve()}
+SUITES = {name: (ROOT / folder).resolve() for name, (_, folder) in EVAL_SUITES.items()}
 UPLOADS = (ROOT / "uploads").resolve()
 UI = ROOT / "ui/index.html"
 MAX_UPLOAD = 5 * 1024 * 1024
