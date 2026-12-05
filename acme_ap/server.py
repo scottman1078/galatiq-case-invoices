@@ -21,6 +21,7 @@ SUITES = {"samples": (ROOT / "data/invoices").resolve(), "adversarial": (ROOT / 
 UPLOADS = (ROOT / "uploads").resolve()
 UI = ROOT / "ui/index.html"
 MAX_UPLOAD = 5 * 1024 * 1024
+LOOPBACK = {"localhost", "127.0.0.1"}  # the only names this server, bound to 127.0.0.1, is reached by
 LOCK = threading.Lock()  # one invoice through the pipeline at a time: the ledger check must not race
 
 
@@ -98,8 +99,19 @@ def make_handler(models: Models):
                 if "result" in item or "error" in item:
                     return
 
+        def _refuse_foreign(self) -> bool:
+            """A DNS-rebinding page reaches this server under its own host name, so the Host must be loopback;
+            a cross-site request carries an Origin that differs from the Host."""
+            host, origin = self.headers.get("Host", ""), self.headers.get("Origin")
+            if urlparse(f"//{host}").hostname not in LOOPBACK or (origin is not None and urlparse(origin).netloc != host):
+                self._json({"error": "cross-origin request refused"}, 403)
+                return True
+            return False
+
         def do_GET(self):
             url = urlparse(self.path)
+            if self._refuse_foreign():
+                return
             conn = db.connect(DB_PATH)
             if url.path == "/":
                 html = UI.read_bytes()
@@ -141,9 +153,7 @@ def make_handler(models: Models):
         def do_POST(self):
             url = urlparse(self.path)
             # Browsers send Origin on every cross-site POST: refuse them, so another page cannot pay or reset.
-            origin = self.headers.get("Origin")
-            if origin is not None and urlparse(origin).netloc != self.headers.get("Host"):
-                self._json({"error": "cross-origin request refused"}, 403)
+            if self._refuse_foreign():
                 return
             try:
                 conn = db.connect(DB_PATH)
