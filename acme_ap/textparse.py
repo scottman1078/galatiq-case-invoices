@@ -14,7 +14,7 @@ from .schemas import Invoice, LineItem
 NUM = r"-?\$?\s?[\d,]+(?:\.\d+)?"
 
 LABELS = {
-    "invoice_number": r"(?:invoice\s*(?:number|no\.?|#)|inv\s*(?:no\.?|#)|invoice)\s*:?\s*#?\s*([A-Z]*[-\s]?\d+)",
+    "invoice_number": r"(?:invoice\s*(?:number|no\.?|#)|inv\s*(?:no\.?|#)|invoice)\s*:?\s*#?\s*([A-Z]*[-\s]?\d+(?:-[A-Z0-9]+)*)",
     "vendor": r"^\s*(?:vendor|vndr|from)\s*:\s*([^@\n]+)$",
     "due_date": r"^\s*(?:due\s*(?:date|dt)?)\s*:\s*(.+)$",
     "invoice_date": r"^\s*(?:date|dt)\s*:\s*(.+)$",
