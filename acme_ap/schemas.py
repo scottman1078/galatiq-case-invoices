@@ -65,11 +65,6 @@ class Decision(BaseModel):
     policy_rules: list[str] = Field(default_factory=list, description="IDs of policy rules relied on, e.g. ['P1','P4']")
 
 
-class Critique(BaseModel):
-    agrees: bool = Field(description="True only if the decision follows the policy and the evidence")
-    problems: list[str] = Field(default_factory=list, description="Specific errors in the decision or reasoning; empty if agrees")
-
-
 class Status(str, Enum):
     paid = "paid"
     rejected = "rejected"

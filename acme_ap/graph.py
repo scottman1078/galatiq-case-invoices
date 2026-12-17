@@ -18,6 +18,7 @@ from langgraph.graph import END, START, StateGraph
 
 from . import db
 from .agents import approval, ingestion, payment, validation
+from .llm import label, total_usage
 from .loaders import load
 from .config import BASE_CURRENCY, LOG_PATH
 from .schemas import Decision, Invoice, Issue, RunResult, Severity, Status, TraceEvent
@@ -111,13 +112,13 @@ def process(path: str, conn: sqlite3.Connection, llm, echo=None) -> RunResult:
     run_id = uuid.uuid4().hex[:10]
     log = Recorder(run_id, echo)
     started = time.perf_counter()
-    calls_before = llm.usage.calls if llm else 0
+    calls_before = total_usage(llm).calls
     state = build(conn, llm, log).invoke({"path": path})
     result = RunResult(
         run_id=run_id, source_file=str(path), status=state["status"], invoice=state.get("invoice"),
         issues=state.get("issues", []), decision=state.get("decision"), critique_rounds=state.get("rounds", 0),
-        payment=state.get("payment"), trace=log.events, model=llm.name if llm else "offline",
-        llm_calls=(llm.usage.calls - calls_before) if llm else 0,
+        payment=state.get("payment"), trace=log.events, model=label(llm),
+        llm_calls=total_usage(llm).calls - calls_before,
         duration_ms=int((time.perf_counter() - started) * 1000),
     )
     with conn:

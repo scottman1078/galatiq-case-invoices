@@ -21,7 +21,7 @@ from pathlib import Path
 from acme_ap import db
 from acme_ap.config import ROOT
 from acme_ap.graph import process
-from acme_ap.llm import get_llm
+from acme_ap.llm import get_llm, label, total_usage
 
 SUITES = {"samples": ("evals/expected.json", "data/invoices"),
           "adversarial": ("evals/expected_adversarial.json", "data/adversarial")}
@@ -63,13 +63,13 @@ def run(model: str, suite: str = "samples") -> dict:
     n = len(rows)
     flags_total = sum(len(expected[r["file"]]["must_flag"]) for r in rows)
     report = {
-        "model": llm.name if llm else "offline", "suite": suite,
+        "model": label(llm), "suite": suite,
         "decision_accuracy": sum(r["status_ok"] for r in rows) / n,
         "finding_recall": 1 - sum(len(r["missing_flags"]) for r in rows) / max(flags_total, 1),
         "unsafe_payments": sum(r["unsafe_payment"] for r in rows),
         "overpayments": overpaid,
-        "model_calls": llm.usage.calls if llm else 0,
-        "tokens": {"in": llm.usage.input_tokens, "out": llm.usage.output_tokens} if llm else None,
+        "model_calls": total_usage(llm).calls,
+        "tokens": {"in": total_usage(llm).input_tokens, "out": total_usage(llm).output_tokens} if llm else None,
         "seconds": round(time.perf_counter() - started, 1),
         "rows": rows,
     }

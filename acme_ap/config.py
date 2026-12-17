@@ -12,7 +12,7 @@ NEAR_THRESHOLD_BAND = 0.95        # P6: totals between 95% and 100% of the thres
 MONEY_TOLERANCE = 0.01            # arithmetic must reconcile to the cent
 PRICE_VARIANCE_REVIEW = 0.05      # P5: charging >5% over catalog price needs review
 MAX_EXTRACTION_RETRIES = 2        # self-correction passes on extraction
-MAX_CRITIQUE_ROUNDS = 2           # VP <-> critic rounds before escalating to a human
+MAX_CRITIQUE_ROUNDS = 2           # VP <-> blind auditor rounds before escalating to a human
 BASE_CURRENCY = "USD"
 
 POLICY = {

@@ -18,7 +18,7 @@ from pathlib import Path
 from acme_ap import db
 from acme_ap.config import DB_PATH, ROOT
 from acme_ap.graph import process, resolve_review
-from acme_ap.llm import API_KEYS, available_models, get_llm
+from acme_ap.llm import API_KEYS, available_models, get_llm, label, total_usage
 from acme_ap.loaders import SUPPORTED
 from evals.run import SUITES
 
@@ -86,7 +86,7 @@ def main() -> int:
         ap.error("give --invoice_path, --all, --serve or --resolve")
 
     llm = get_llm(args.model or default_model())
-    print(f"{DIM}Model: {llm.name if llm else 'offline (rule-based agents)'} · DB: {DB_PATH}{RESET}\n")
+    print(f"{DIM}Model: {label(llm) if llm else 'offline (rule-based agents)'} · DB: {DB_PATH}{RESET}\n")
     results = []
     for path in paths:
         print(f"{BOLD}{Path(path).name}{RESET}")
@@ -100,8 +100,8 @@ def main() -> int:
         print(f"{BOLD}Batch:{RESET} " + " · ".join(f"{COLORS[s]}{n} {s}{RESET}" for s, n in counts.items())
               + f" · paid ${paid:,.2f}")
         if llm:
-            print(f"{DIM}{llm.usage.calls} model calls, {llm.usage.input_tokens:,} in / "
-                  f"{llm.usage.output_tokens:,} out tokens{RESET}")
+            usage = total_usage(llm)
+            print(f"{DIM}{usage.calls} model calls, {usage.input_tokens:,} in / {usage.output_tokens:,} out tokens{RESET}")
     return 0
 
 

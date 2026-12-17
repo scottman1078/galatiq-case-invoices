@@ -1,7 +1,7 @@
 """One interface over Grok (xAI) and Claude, so agents never know which model they run on.
 
 Two calls:
-  structured(...)  -> one pydantic object (extraction, risk review, critique)
+  structured(...)  -> one pydantic object (extraction, risk review)
   tool_loop(...)   -> the model calls our tools as often as it needs, then submits a pydantic object
 
 Self-correction lives here too: if the model's output does not validate against the schema, the
@@ -194,12 +194,36 @@ def available_models() -> list[str]:
     return [m for m, key in API_KEYS.items() if key is None or os.environ.get(key)]
 
 
-def get_llm(name: str):
-    """'grok', 'claude', or 'offline' (None: every agent falls back to its rule-based path)."""
-    if name == "offline":
-        return None
+def _provider(name: str):
     if name == "grok":
         return Grok()
     if name == "claude":
         return Claude()
     raise ValueError(f"Unknown model '{name}'. Use grok, claude or offline.")
+
+
+def get_llm(name: str):
+    """'grok', 'claude', or 'offline' (None: every agent falls back to its rule-based path).
+    The approval auditor runs on the other provider when its key is set: two models share fewer blind spots."""
+    if name == "offline":
+        return None
+    llm = _provider(name)
+    other = next((m for m, key in API_KEYS.items() if key and m != name and os.environ.get(key)), None)
+    llm.auditor = _provider(other) if other else llm
+    return llm
+
+
+def label(llm) -> str:
+    if llm is None:
+        return "offline"
+    return llm.name if llm.auditor is llm else f"{llm.name}, auditor {llm.auditor.name}"
+
+
+def total_usage(llm) -> Usage:
+    """Calls and tokens across the main model and the auditor."""
+    total = Usage()
+    for m in ([] if llm is None else [llm] if llm.auditor is llm else [llm, llm.auditor]):
+        total.calls += m.usage.calls
+        total.input_tokens += m.usage.input_tokens
+        total.output_tokens += m.usage.output_tokens
+    return total

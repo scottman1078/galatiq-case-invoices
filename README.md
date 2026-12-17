@@ -50,6 +50,14 @@ note, decided the rest of the invoice was fine, and approved it; the auditor age
 overrode both and sent it to a person: `Model approved despite pressure_language, prompt_injection;
 overridden to escalate`. A model's judgment is an input to the decision, never the last word on money.
 
+**Since then, the auditor is blind.** The old auditor agreed because it shared the approver's blind spots:
+it read the same invoice text, ran on the same model, and saw the approver's answer before giving its own.
+Now it decides first, from the invoice's fields and the finding codes only (no notes, terms, addresses or
+quoted text, and names cut to 80 characters), and runs on the other provider's model when its key is set.
+On the injection invoice, Claude as the blind auditor decided "escalate" without reading a word of the
+note, and the VP agent on Grok revised to match. The rule in code is still the last word; the blind auditor
+is a second check that does not fail the same way, for the attacks no rule was written for.
+
 ![Guardrail overriding a model that approved a prompt-injection invoice](docs/screenshot-guardrail.png)
 
 ## What it means for Acme
@@ -100,7 +108,7 @@ Things worth calling out, because they are not in the brief's table:
              ┌────────────┐   ┌──────────────┐   ┌───────────────────────┐   ┌───────────┐
  file ──────>│ Ingestion  │──>│  Validation  │──>│ Approval              │──>│ Payment   │──> paid
  (pdf, txt,  │ agent      │   │  agent       │   │  VP agent (tools)     │   │ agent     │
-  json, csv, │            │   │              │   │   ⇅ critic agent      │   └───────────┘
+  json, csv, │            │   │              │   │   ⇅ blind auditor     │   └───────────┘
   xml)       │ model read │   │ 25 rule      │   │  guardrails (code)    │──> rejected, reason logged
              │ ⇅ rule read│   │ checks +     │   └───────────────────────┘──> needs a person (UI / CLI)
              └────────────┘   │ risk agent   │
@@ -128,10 +136,12 @@ review severity. **The model can raise risk; it can never clear a rule's finding
 **3. Approval** (`agents/approval.py`). The **VP agent** gets the invoice, the findings and the written
 policy (`config.py`, rules P1 to P7), and can call tools (`lookup_inventory`, `vendor_history`,
 `ledger_lookup`) before it submits approve, reject or escalate with reasoning that cites the rules. A
-**critic agent** then audits that decision against the policy and the evidence. If it objects, the
-objections go back to the VP agent for a revised decision. If they still disagree after two rounds, the
-invoice goes to a person. The critique runs whenever there is risk (any finding, or a total within 5% of
-or over $10k); a clean $2,750 invoice skips it, so model calls are spent where the risk is.
+**blind auditor** then makes its own decision without seeing the VP agent's: it gets the invoice's fields
+and the finding codes, never the document's free text, uses the same lookup tools, and runs on the other
+provider's model when that key is set. If the two decisions differ, the auditor's reasoning goes back to
+the VP agent for a revised decision. If they still differ after two rounds, the invoice goes to a person.
+The audit runs whenever there is risk (any finding, or a total within 5% of or over $10k); a clean $2,750
+invoice skips it, so model calls are spent where the risk is.
 **Guardrails in code** run last: an invoice with a blocking finding is always rejected (a model can neither
 approve nor park it in the review queue), and a model can never approve an unknown
 vendor, pressure language, a revision of a paid invoice, or a foreign currency, however good its reasoning
@@ -157,7 +167,7 @@ corrected invoice.
 Agents call one interface (`acme_ap/llm.py`) with two methods, `structured()` and `tool_loop()`, so the
 model is a setting, not a rewrite. Offline mode runs every agent's rule-based path. It exists so the
 system runs and the tests pass with no key and no network, and because it is the fallback when a model
-call fails in production. It is a deterministic pipeline, not an agentic one: the tool use, critique loop
+call fails in production. It is a deterministic pipeline, not an agentic one: the tool use, audit loop
 and self-correction only run with a model. The tests exercise that logic with a scripted fake model; the
 provider adapters themselves (`Grok`, `Claude` in `llm.py`) are only exercised by live runs.
 
@@ -174,6 +184,10 @@ exits 1 if either is not zero. It does not yet cover human resolutions or concur
 | offline (rules only) | 20 / 20 | 100% | 0 | 0 | 0.1 s |
 | Claude Opus 5.5 | 20 / 20 | 100% | 0 | 86 | 301 s (about 15 s per invoice) |
 | Grok 4.20 (non-reasoning, the default) | 20 / 20 | 100% | 0 | 104 | 140 s (about 7 s per invoice) |
+| Grok 4.20 with Claude Opus 5.5 as the blind auditor | 20 / 20 | 100% | 0 | 115 | 208 s (about 10 s per invoice) |
+
+The adversarial suite (`--suite adversarial`) held on the blind-auditor run too: every attack caught, 0
+unsafe payments.
 
 On its first run, Claude disagreed with my expected answers once. The brief lists INV-1004 as a normal
 invoice; Claude escalated it because the vendor's address is 742 Evergreen Terrace, Springfield (the
@@ -183,7 +197,8 @@ accept either paying or escalating INV-1004. That is the loop production evals s
 disagreement and decide whether it is a bug or a better answer. A second run scored 19 / 20 and exposed two real bugs, both fixed before the run in the table: it escalated INV-1016 (an unknown
 item, a blocking finding) instead of rejecting it, so blocking findings now always reject; and the critic
 could not see the VP agent's tool results, so it called accurate stock figures "unverifiable". The critic now
-gets the same evidence the VP agent saw.
+gets the same evidence the VP agent saw. (It has since been replaced by the blind auditor, which runs the
+lookups itself.)
 
 **Choosing the Grok model was an eval decision, not a guess.** The same fraud invoice (INV-1003) took 8 s on
 `grok-4.20-0309-non-reasoning`, 29 s on `grok-4.5`, 55 s on `grok-4.6` and about 4 minutes on `grok-4.7`, and
@@ -212,7 +227,7 @@ Scope was cut to what proves the workflow end to end on the given data. Next, in
 ```
 main.py                 CLI
 acme_ap/graph.py        LangGraph workflow, run trace, human review
-acme_ap/agents/         ingestion, validation (+ risk agent), approval (VP + critic + guardrails), payment
+acme_ap/agents/         ingestion, validation (+ risk agent), approval (VP + blind auditor + guardrails), payment
 acme_ap/llm.py          Grok / Claude behind one interface, tool loop, schema self-correction
 acme_ap/loaders.py      PDF / TXT / JSON / CSV / XML
 acme_ap/textparse.py    rule-based reader for free text (offline mode and cross-check)
@@ -220,8 +235,9 @@ acme_ap/config.py       approval policy P1-P7 and thresholds
 acme_ap/db.py           SQLite: inventory, vendor master, payment ledger, runs
 acme_ap/server.py       web UI backend (standard library)
 ui/index.html           web UI
-tests/                  32 offline tests: every sample file, parsers, the self-correction and critique
-                        loops and guardrails (scripted model), payment safety, human review
+tests/                  34 offline tests: every sample file, parsers, the self-correction and audit
+                        loops, what the blind auditor can see, guardrails (scripted model), payment
+                        safety, human review
 evals/                  expected outcomes and the eval runner
 ```
 
